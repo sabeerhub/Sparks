@@ -12,6 +12,7 @@ import { createServerClient, type CookieOptions } from "@supabase/ssr";
 
 const PUBLIC_ROUTES = [
   "/",
+  "/og-image", // v1.13.0: share-preview photo — crawlers (WhatsApp/X) fetch it logged-out
   "/login",
   "/signup",
   "/verify-email",
