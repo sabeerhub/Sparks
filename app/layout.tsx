@@ -7,6 +7,26 @@ import { THEME_INIT_SCRIPT } from "@/lib/theme";
 export const metadata: Metadata = {
   title: "Sparks",
   description: "Private, secure, real-time messaging.",
+  openGraph: {
+    title: "Sparks",
+    description: "Private, secure, real-time messaging.",
+    url: "https://sparkes.vercel.app",
+    siteName: "Sparks",
+    images: [
+      {
+        url: "https://sparkes.vercel.app/og-image",
+        width: 1200,
+        height: 630,
+        alt: "Sparks — Made for real conversations",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Sparks",
+    description: "Private, secure, real-time messaging.",
+    images: ["https://sparkes.vercel.app/og-image"],
+  },
 };
 
 // v1.8.0 — interactiveWidget resizes-content: on Android Chrome the
