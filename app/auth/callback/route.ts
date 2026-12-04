@@ -22,6 +22,26 @@ import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
+/**
+ * T15 — allowlist for the `next` redirect parameter. The old code was
+ * safe only by accident of string concatenation (`${origin}${next}`),
+ * not by a rule — a future refactor could have opened it. The rule:
+ * accept only a same-site path — starts with "/", contains no "://"
+ * (no absolute URL smuggled in), does not start with "//" (no
+ * protocol-relative URL), and contains no backslash (WHATWG URL
+ * parsing treats "\" as "/" — defence against a `/\evil.com`
+ * shape). Anything else falls back to the default: "/" (the site
+ * root, same-site). A plain "/" passes and redirects to the site root.
+ */
+function safeNextPath(next: string | null): string {
+  if (!next) return "/";
+  if (!next.startsWith("/")) return "/";
+  if (next.startsWith("//")) return "/";
+  if (next.includes("://")) return "/";
+  if (next.includes("\\")) return "/";
+  return next;
+}
+
 export async function GET(request: NextRequest) {
   const { searchParams, origin } = request.nextUrl;
   const code = searchParams.get("code");
@@ -95,7 +115,7 @@ export async function GET(request: NextRequest) {
     .maybeSingle();
 
   if (next) {
-    return NextResponse.redirect(`${origin}${next}`);
+    return NextResponse.redirect(`${origin}${safeNextPath(next)}`);
   }
 
   return NextResponse.redirect(

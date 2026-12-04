@@ -40,6 +40,7 @@ import { chatCache } from "@/lib/storage";
 import { formatLastSeen, formatDayLabel, formatMessageTime, truncatePreview } from "@/utils/helpers";
 import { useCallActions } from "@/components/call/CallProvider";
 import type { Profile, DecryptedMessage, MessageReaction } from "@/types";
+import { PUBLIC_PROFILE_COLUMNS } from "@/types";
 import type { ViewerImage } from "@/components/chat/ImageViewer";
 
 const supabase = createClient();
@@ -134,9 +135,11 @@ export default function ChatThreadPage() {
       const membership = membershipQuery.data as { user_id: string } | null;
       const otherUserId = membership?.user_id ?? userId; // no other member = self-chat (Saved Messages)
 
+      // The other participant's profile: public columns only, never
+      // select("*") — their birth date is owner-only (migration 0012, T3).
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data: profile } = await (supabase.from("profiles") as any)
-        .select("*")
+        .select(PUBLIC_PROFILE_COLUMNS)
         .eq("id", otherUserId)
         .maybeSingle();
 

@@ -47,41 +47,73 @@ export async function initiateCall(calleeId: string, callType: CallType): Promis
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error("Not authenticated");
 
+  // Calls are created ONLY through the start_call RPC (migration 0009):
+  // it checks the callee has not blocked the caller, an accepted Spark
+  // exists, and the per-user rate limit — then inserts the row as
+  // 'ringing'. Direct client inserts are no longer possible (the
+  // calls_insert_caller_self policy was dropped), so a tampered client
+  // cannot ring a stranger or a user who blocked them.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data, error } = await (supabase.from("calls") as any)
-    .insert({ caller_id: user.id, callee_id: calleeId, call_type: callType })
-    .select("*")
-    .single();
+  const { data, error } = await (supabase as any).rpc("start_call", {
+    p_callee_id: calleeId,
+    p_call_type: callType,
+  });
 
   if (error) throw error;
+
+  // Wave J (T11 follow-up, migration 0025): start_call no longer raises
+  // on refusal — it returns a jsonb envelope { ok, call | error_code,
+  // message } so the transaction commits and the security_events row
+  // written before the refusal persists. A refusal is re-thrown here
+  // with the same message the UI already handled when the RPC raised.
+  // Transport errors (network, etc.) still surface via `error` above.
+  const envelope = data as { ok?: boolean; call?: CallRow; message?: string } | null;
+  if (envelope && typeof envelope === "object" && envelope.ok === false) {
+    throw new Error(envelope.message ?? "Unable to start call");
+  }
+  if (envelope && typeof envelope === "object" && envelope.ok === true && envelope.call) {
+    return envelope.call as CallRow;
+  }
+  // Pre-0025 server: the RPC returned the call row directly.
   return data as CallRow;
 }
 
 export async function acceptCall(callId: string): Promise<void> {
+  // Status only — the state-machine trigger (migration 0010) stamps
+  // answered_at server-side and rejects the update unless the caller
+  // is the callee and the call is still ringing.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   await (supabase.from("calls") as any)
-    .update({ status: "accepted", answered_at: new Date().toISOString() })
+    .update({ status: "accepted" })
     .eq("id", callId);
 }
 
 export async function declineCall(callId: string): Promise<void> {
+  // Status only — the trigger stamps ended_at server-side and rejects
+  // the update unless the caller is the callee and the call is ringing.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   await (supabase.from("calls") as any)
-    .update({ status: "declined", ended_at: new Date().toISOString() })
+    .update({ status: "declined" })
     .eq("id", callId);
 }
 
 export async function markCallMissed(callId: string): Promise<void> {
+  // Status only — the trigger stamps ended_at server-side and rejects
+  // the update unless the caller is the call's caller (only the
+  // caller's ring timeout marks a call missed) and it is ringing.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   await (supabase.from("calls") as any)
-    .update({ status: "missed", ended_at: new Date().toISOString() })
+    .update({ status: "missed" })
     .eq("id", callId);
 }
 
 export async function endCall(callId: string): Promise<void> {
+  // Status only — the trigger stamps ended_at server-side and rejects
+  // the update unless the caller is a participant and the call is
+  // ringing or accepted.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   await (supabase.from("calls") as any)
-    .update({ status: "ended", ended_at: new Date().toISOString() })
+    .update({ status: "ended" })
     .eq("id", callId);
 }
 
@@ -174,6 +206,14 @@ export interface SignalingHandlers {
 }
 
 export function subscribeToCallSignaling(callId: string, handlers: SignalingHandlers): RealtimeChannel {
+  // T7 (Wave H): the call id is a SECRET. The channel name below
+  // (`call-signal:<callId>`) is the only barrier — Supabase Realtime
+  // broadcast has no membership check, so anyone who learns the id
+  // can join, listen, and inject. Never log callId (or this channel
+  // name), never put it in a URL, and never send it anywhere except
+  // this channel. Verified: no call id is logged or appears in any
+  // route in this codebase; the calls table RLS is what keeps
+  // outsiders from learning ids from the database.
   const channel = supabase.channel(`call-signal:${callId}`, {
     config: { broadcast: { self: false } },
   });

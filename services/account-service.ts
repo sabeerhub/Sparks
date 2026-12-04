@@ -40,23 +40,90 @@ export async function updateUsername(newUsername: string): Promise<void> {
 }
 
 /**
+ * T8 — Re-authentication before a password or email change.
+ *
+ * updateUser() alone trusts only the current session, so a stolen
+ * session used to become a permanent account takeover in one call:
+ * change the password and the real owner is locked out. Both
+ * updatePassword() and requestEmailChange() now re-authenticate first
+ * with signInWithPassword() using the user's own email (from getUser(),
+ * never from client input) + the current password the user types —
+ * the same signInWithPassword pattern services/auth-service.ts uses
+ * for login. A wrong current password throws a generic error that does
+ * not leak whether the email exists (the email is the caller's own,
+ * read server-side from their session).
+ *
+ * Google-only accounts: an account that signs in with Google has no
+ * password, so there is nothing to re-authenticate with. Rather than
+ * silently skipping the check for those accounts, re-authentication
+ * refuses with a clear message telling the user to set a password
+ * first via "Forgot password" on the login screen — after that, the
+ * email provider is present and this check works. Google OAuth is
+ * "kept for future use" in app/auth/callback/route.ts, so this path
+ * may never be hit today; it is here so a future OAuth account is
+ * never silently exempt from re-auth.
+ */
+async function reauthenticateWithCurrentPassword(currentPassword: string): Promise<string> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user || !user.email) throw new Error("Not authenticated");
+
+  // Only block when the provider list is known and has no email
+  // provider; if Supabase ever omits the list, fall through to the
+  // sign-in attempt below instead of locking the user out.
+  const providers = (user.app_metadata?.providers as string[] | undefined) ?? [];
+  if (providers.length > 0 && !providers.includes("email")) {
+    throw new Error("Your account signs in with Google and has no password yet. Use “Forgot password” on the login screen to set one first, then change it here.");
+  }
+
+  if (!currentPassword) throw new Error("Enter your current password.");
+  const { error } = await supabase.auth.signInWithPassword({
+    email: user.email,
+    password: currentPassword,
+  });
+  if (error) throw new Error("Current password is incorrect.");
+  return user.email;
+}
+
+/**
  * Requests an email change. Supabase sends a confirmation link to the new
  * address; the email doesn't actually change until that link is clicked.
+ * T8: the current password is required first (see above).
+ *
+ * Old-address notice is a dashboard setting, not code: by default
+ * Supabase sends the confirmation link to BOTH the current and the new
+ * address ("Secure email change", on by default — Supabase docs,
+ * auth.update). The owner must verify in the dashboard that it has not
+ * been turned off: Authentication → Providers → Email → "Secure email
+ * change" ON. Separately, the "Email changed" security notification
+ * (Authentication → Emails) is only sent if enabled at project level.
  */
-export async function requestEmailChange(newEmail: string): Promise<void> {
-  const { error } = await supabase.auth.updateUser({ email: newEmail.trim() });
+export async function requestEmailChange(newEmail: string, currentPassword: string): Promise<void> {
+  const cleaned = newEmail.trim();
+  if (!cleaned || !cleaned.includes("@")) throw new Error("Enter a valid email address.");
+
+  const currentEmail = await reauthenticateWithCurrentPassword(currentPassword);
+  if (cleaned.toLowerCase() === currentEmail.toLowerCase()) {
+    throw new Error("That is already your email address.");
+  }
+
+  const { error } = await supabase.auth.updateUser({ email: cleaned });
   if (error) throw error;
 }
 
-export async function updatePassword(newPassword: string): Promise<void> {
+export async function updatePassword(newPassword: string, currentPassword: string): Promise<void> {
+  if (newPassword.length < 8) throw new Error("Password must be at least 8 characters.");
+  await reauthenticateWithCurrentPassword(currentPassword);
   const { error } = await supabase.auth.updateUser({ password: newPassword });
   if (error) throw error;
 }
 
 /**
  * Permanently deletes the current user's account via a security-definer
- * RPC (deletes from auth.users; every other table cascades via existing
- * foreign key constraints). Irreversible.
+ * RPC (migration 0014, T13 — deletes from auth.users; every other
+ * table cascades via existing foreign key constraints, and the
+ * unmigrated contact_nicknames / spark_transactions rows plus the
+ * user's Storage metadata are deleted explicitly inside the function).
+ * Irreversible. Signature unchanged: no arguments.
  */
 export async function deleteOwnAccount(): Promise<void> {
   const { error } = await supabase.rpc("delete_own_account");
@@ -74,8 +141,14 @@ export async function exportAccountData(): Promise<void> {
   if (!user) throw new Error("Not authenticated");
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const [{ data: profile }, { data: messages }, { data: sparkRequests }, { data: sparkTransactions }] = await Promise.all([
+  const [{ data: profile }, { data: privateData }, { data: messages }, { data: sparkRequests }, { data: sparkTransactions }] = await Promise.all([
     (supabase.from("profiles") as any).select("*").eq("id", user.id).maybeSingle(),
+    // Owner-only table (migration 0012, T3): the export is the owner's
+    // own data, so their birth date belongs in it — read it from
+    // profile_private, where RLS restricts it to the owner. A missing
+    // row (pre-0008 or OAuth account) exports as null, as before.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (supabase.from("profile_private") as any).select("date_of_birth").eq("user_id", user.id).maybeSingle(),
     (supabase.from("messages") as any).select("id, chat_id, content, content_type, created_at, edited_at, deleted_at").eq("sender_id", user.id),
     (supabase.from("spark_requests") as any).select("*").or(`sender_id.eq.${user.id},receiver_id.eq.${user.id}`),
     (supabase.from("spark_transactions") as any).select("*").eq("user_id", user.id),
@@ -83,7 +156,9 @@ export async function exportAccountData(): Promise<void> {
 
   const exportData = {
     exported_at: new Date().toISOString(),
-    profile,
+    profile: profile
+      ? { ...profile, date_of_birth: (privateData as { date_of_birth: string | null } | null)?.date_of_birth ?? null }
+      : profile,
     messages_sent: messages ?? [],
     spark_requests: sparkRequests ?? [],
     spark_transactions: sparkTransactions ?? [],

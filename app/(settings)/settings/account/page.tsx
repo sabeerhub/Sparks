@@ -36,6 +36,8 @@ export default function AccountSettingsPage() {
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
+  const [currentPasswordForEmail, setCurrentPasswordForEmail] = useState("");
+  const [currentPasswordForPassword, setCurrentPasswordForPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
   const [confirmPassword, setConfirmPassword] = useState("");
 
@@ -101,19 +103,28 @@ export default function AccountSettingsPage() {
   };
 
   const handleSaveEmail = async () => {
+    if (!currentPasswordForEmail) {
+      flash("error", "Enter your current password to change your email.");
+      return;
+    }
     setSaving(true);
     try {
-      await requestEmailChange(email);
-      flash("success", "Confirmation link sent to your new email — click it to finish the change.");
+      await requestEmailChange(email, currentPasswordForEmail);
+      flash("success", "Check your current and new email for confirmation links to finish the change.");
+      setCurrentPasswordForEmail("");
       setEditing(null);
-    } catch {
-      flash("error", "Couldn't update email.");
+    } catch (err) {
+      flash("error", err instanceof Error ? err.message : "Couldn't update email.");
     } finally {
       setSaving(false);
     }
   };
 
   const handleSavePassword = async () => {
+    if (!currentPasswordForPassword) {
+      flash("error", "Enter your current password.");
+      return;
+    }
     if (newPassword.length < 8) {
       flash("error", "Password must be at least 8 characters.");
       return;
@@ -124,13 +135,14 @@ export default function AccountSettingsPage() {
     }
     setSaving(true);
     try {
-      await updatePassword(newPassword);
+      await updatePassword(newPassword, currentPasswordForPassword);
       flash("success", "Password updated.");
+      setCurrentPasswordForPassword("");
       setNewPassword("");
       setConfirmPassword("");
       setEditing(null);
-    } catch {
-      flash("error", "Couldn't update password.");
+    } catch (err) {
+      flash("error", err instanceof Error ? err.message : "Couldn't update password.");
     } finally {
       setSaving(false);
     }
@@ -193,12 +205,16 @@ export default function AccountSettingsPage() {
               </SettingRow>
               <RowDivider />
               <SettingRow icon={Mail} label="Email" value={email} editing={editing === "email"} onEditToggle={() => setEditing(editing === "email" ? null : "email")}>
-                <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoCapitalize="none" autoCorrect="off" className="glass-input flex-1 outline-none text-body px-4 py-2.5 rounded-full min-w-0" />
+                <div className="flex-1 space-y-2 min-w-0">
+                  <input value={email} onChange={(e) => setEmail(e.target.value)} type="email" autoCapitalize="none" autoCorrect="off" className="glass-input w-full outline-none text-body px-4 py-2.5 rounded-full" />
+                  <input value={currentPasswordForEmail} onChange={(e) => setCurrentPasswordForEmail(e.target.value)} type="password" placeholder="Current password" autoComplete="current-password" className="glass-input w-full outline-none text-body px-4 py-2.5 rounded-full" />
+                </div>
                 <SaveButton onClick={handleSaveEmail} saving={saving} />
               </SettingRow>
               <RowDivider />
               <SettingRow icon={Lock} label="Password" value="••••••••" editing={editing === "password"} onEditToggle={() => setEditing(editing === "password" ? null : "password")}>
                 <div className="flex-1 space-y-2 min-w-0">
+                  <input value={currentPasswordForPassword} onChange={(e) => setCurrentPasswordForPassword(e.target.value)} type="password" placeholder="Current password" autoComplete="current-password" className="glass-input w-full outline-none text-body px-4 py-2.5 rounded-full" />
                   <input value={newPassword} onChange={(e) => setNewPassword(e.target.value)} type="password" placeholder="New password" className="glass-input w-full outline-none text-body px-4 py-2.5 rounded-full" />
                   <input value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} type="password" placeholder="Confirm new password" className="glass-input w-full outline-none text-body px-4 py-2.5 rounded-full" />
                 </div>

@@ -3,8 +3,18 @@
  * ─────────────────────────────────────────────────────────────────────────
  * Uploads media (images, files, voice notes) to the private `chat-media`
  * Storage bucket, then sends a message row pointing at it via the existing
- * send_message RPC. Storage RLS requires the path's first folder segment
- * to be the chat_id (see migration policies: storage_insert_chat_member).
+ * send_message RPC.
+ *
+ * T9 (Wave F): the upload no longer goes direct to Storage from the
+ * browser — the 25 MB cap lived only in the composer and the MIME type
+ * was whatever the client declared. sendMediaMessage() now POSTs the
+ * file to app/api/upload/route.ts, which verifies the session, chat
+ * membership, size, and the real file type (magic-byte sniffing)
+ * server-side before storing it. The route returns the storage path
+ * and the VERIFIED MIME, which is what kindFromMimeType() runs on —
+ * never the client-declared type. The client-side 25 MB check stays
+ * for fast feedback; the server is the enforcement. send_message
+ * re-checks the path server-side (migration 0015).
  */
 
 import { createClient } from "@/lib/supabase";
@@ -32,8 +42,10 @@ interface SendMediaParams {
 }
 
 /**
- * Uploads a file to chat-media/{chatId}/{timestamp}-{filename}, then sends
- * a message row referencing it. Returns the message the UI should render.
+ * Uploads a file via the server-side upload route
+ * (app/api/upload/route.ts — membership, 25 MB cap, and magic-byte
+ * type sniffing all enforced there), then sends a message row
+ * referencing the returned path. Returns the message the UI renders.
  */
 export async function sendMediaMessage({
   chatId,
@@ -46,16 +58,43 @@ export async function sendMediaMessage({
     throw new RateLimitError(msUntilNextMessageSlot(chatId));
   }
 
-  const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
-  const path = `${chatId}/${Date.now()}-${safeName}`;
+  // Fast client-side feedback; the server re-enforces the cap.
+  if (file.size > MAX_MEDIA_BYTES) {
+    throw new Error("File must be smaller than 25MB.");
+  }
 
-  const { error: uploadError } = await supabase.storage
-    .from("chat-media")
-    .upload(path, file, { contentType: mimeType, upsert: false });
+  // Normalise to a File carrying the declared name and type, so the
+  // upload route sees the same declared MIME the caller intended
+  // (voice-note Blobs and forwarded Blobs may carry no name/type).
+  // The declared type is only a claim — the route sniffs the bytes
+  // and rejects a mismatch.
+  const uploadFile = new File([file], fileName, {
+    type: mimeType || file.type || "application/octet-stream",
+  });
+  const form = new FormData();
+  form.append("file", uploadFile);
+  form.append("chatId", chatId);
 
-  if (uploadError) throw uploadError;
+  const res = await fetch("/api/upload", { method: "POST", body: form });
+  if (!res.ok) {
+    let message = "Couldn't send file. Please try again.";
+    try {
+      const body = (await res.json()) as { error?: string };
+      if (body?.error) message = body.error;
+    } catch {
+      // Keep the generic message when the error body is unreadable.
+    }
+    throw new Error(message);
+  }
+  const { path, mimeType: verifiedMimeType } = (await res.json()) as {
+    path: string;
+    mimeType: string;
+    kind: string;
+  };
 
-  const contentType = kindFromMimeType(mimeType);
+  // The kind comes from the server-verified MIME, never the
+  // client-declared one.
+  const contentType = kindFromMimeType(verifiedMimeType);
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, error } = await (supabase as any).rpc("send_message", {
@@ -68,10 +107,25 @@ export async function sendMediaMessage({
 
   if (error) throw error;
 
+  // Wave J (T11 follow-up, migration 0025): send_message no longer
+  // raises on refusal — it returns a jsonb envelope { ok, message_id |
+  // error_code, message } so the transaction commits and the
+  // security_events row written before the refusal persists. A refusal
+  // is re-thrown here with the same message the UI already handled
+  // when the RPC raised.
+  const envelope = data as { ok?: boolean; message_id?: string; message?: string } | null;
+  if (envelope && typeof envelope === "object" && envelope.ok === false) {
+    throw new Error(envelope.message ?? "Couldn't send file. Please try again.");
+  }
+  const messageId =
+    envelope && typeof envelope === "object" && envelope.ok === true && envelope.message_id
+      ? envelope.message_id
+      : (data as string); // Pre-0025 server: the RPC returned the id directly.
+
   const { data: { user } } = await supabase.auth.getUser();
 
   return {
-    id: data as string,
+    id: messageId,
     chat_id: chatId,
     sender_id: user!.id,
     text: fileName,

@@ -13,6 +13,7 @@
  */
 
 import { createClient } from "@/lib/supabase";
+import { hashRefreshToken } from "@/lib/session-token-hash";
 import { parseUserAgent, formatDeviceLabel } from "@/lib/user-agent";
 import type { DeviceSessionItem, UserSession } from "@/types";
 
@@ -30,7 +31,13 @@ export async function recordSession(): Promise<void> {
   try {
     const { data: { session } } = await supabase.auth.getSession();
     const user = session?.user ?? null;
-    if (!session || !user) return;
+    if (!session || !user || !session.refresh_token) return;
+
+    // T2: never store the refresh token itself — only its SHA-256 hash.
+    // A database read must not yield a credential that signs in as the
+    // user. If hashing fails, record nothing rather than the raw token.
+    const tokenHash = await hashRefreshToken(session.refresh_token);
+    if (!tokenHash) return;
 
     const ua = navigator.userAgent;
     const parsed = parseUserAgent(ua);
@@ -60,7 +67,7 @@ export async function recordSession(): Promise<void> {
     await (supabase.from("user_sessions") as any).insert({
       user_id: user.id,
       device_label: label,
-      refresh_token_id: session.refresh_token,
+      refresh_token_hash: tokenHash,
       browser: parsed.browser,
       os_name: parsed.osName,
       device_type: parsed.deviceType,
@@ -84,11 +91,15 @@ export async function touchSession(): Promise<void> {
     const user = session?.user ?? null;
     if (!session || !user) return;
 
+    // Match by hash of the live token, never by the token itself (T2).
+    const tokenHash = await hashRefreshToken(session.refresh_token);
+    if (!tokenHash) return;
+
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     await (supabase.from("user_sessions") as any)
       .update({ last_active_at: new Date().toISOString() })
       .eq("user_id", user.id)
-      .eq("refresh_token_id", session.refresh_token)
+      .eq("refresh_token_hash", tokenHash)
       .is("revoked_at", null);
   } catch {
     // Non-fatal.
@@ -117,19 +128,24 @@ export async function listSessions(): Promise<DeviceSessionItem[]> {
   if (error) throw error;
 
   const rows = (data ?? []) as UserSession[];
-  const currentRefreshToken = session?.refresh_token ?? null;
+  // isCurrent by comparing the hash of the live session's refresh token
+  // to the stored hash — the full token is never in the table (T2).
+  const currentTokenHash = await hashRefreshToken(session?.refresh_token);
 
   return rows.map((row): DeviceSessionItem => ({
     ...row,
-    isCurrent: !!currentRefreshToken && row.refresh_token_id === currentRefreshToken,
+    isCurrent: !!currentTokenHash && row.refresh_token_hash === currentTokenHash,
   }));
 }
 
 // ─── Revoke sessions ────────────────────────────────────────────────────────
 
 /**
- * Soft-revokes a single session by setting revoked_at. The device will be
- * signed out on its next request. RLS also enforces ownership at the DB level.
+ * Soft-revokes a single session by setting revoked_at. The device is
+ * signed out on its next request: the auth middleware checks the
+ * current session's token hash against user_sessions and signs out +
+ * redirects to /login when that row has revoked_at set (T5). RLS also
+ * enforces ownership at the DB level.
  */
 export async function revokeSession(sessionId: string): Promise<void> {
   const { data: { user } } = await supabase.auth.getUser();
@@ -154,12 +170,15 @@ export async function revokeAllOtherSessions(): Promise<void> {
   const user = session?.user ?? null;
   if (!user) throw new Error("Not authenticated");
 
+  // Exclude the current session by hash of its refresh token (T2).
+  const currentTokenHash = await hashRefreshToken(session?.refresh_token);
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { error: dbError } = await (supabase.from("user_sessions") as any)
     .update({ revoked_at: new Date().toISOString() })
     .eq("user_id", user.id)
     .is("revoked_at", null)
-    .neq("refresh_token_id", session?.refresh_token ?? "");
+    .neq("refresh_token_hash", currentTokenHash ?? "");
 
   if (dbError) throw dbError;
 

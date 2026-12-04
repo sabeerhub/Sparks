@@ -7,6 +7,7 @@
 
 import { createClient } from "@/lib/supabase";
 import type { SparkRequest, SparkRequestWithProfile, Profile } from "@/types";
+import { PUBLIC_PROFILE_COLUMNS } from "@/types";
 
 const supabase = createClient();
 
@@ -38,9 +39,11 @@ export async function getIncomingRequests(): Promise<SparkRequestWithProfile[]> 
 
   const senderIds = (requests as SparkRequest[]).map((r) => r.sender_id);
 
+  // Senders' profiles: public columns only, never select("*")
+  // (migration 0012, T3).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: profiles } = await (supabase.from("profiles") as any)
-    .select("*")
+    .select(PUBLIC_PROFILE_COLUMNS)
     .in("id", senderIds);
 
   const profileMap = new Map<string, Profile>();
@@ -70,9 +73,11 @@ export async function getOutgoingRequests(): Promise<SparkRequestWithProfile[]> 
 
   const receiverIds = (requests as SparkRequest[]).map((r) => r.receiver_id);
 
+  // Receivers' profiles: public columns only, never select("*")
+  // (migration 0012, T3).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: profiles } = await (supabase.from("profiles") as any)
-    .select("*")
+    .select(PUBLIC_PROFILE_COLUMNS)
     .in("id", receiverIds);
 
   const profileMap = new Map<string, Profile>();
@@ -97,6 +102,21 @@ export async function sendSparkRequest(
     p_message: message ?? null,
   });
   if (error) throw error;
+
+  // Wave J (T11 follow-up, migration 0025): send_spark_request no
+  // longer raises on refusal — it returns a jsonb envelope { ok,
+  // request | error_code, message } so the transaction commits and
+  // the security_events row written before the refusal persists. A
+  // refusal is re-thrown here with the same message the UI already
+  // handled when the RPC raised.
+  const envelope = data as { ok?: boolean; request?: SparkRequest; message?: string } | null;
+  if (envelope && typeof envelope === "object" && envelope.ok === false) {
+    throw new Error(envelope.message ?? "Couldn't send request. Please try again.");
+  }
+  if (envelope && typeof envelope === "object" && envelope.ok === true && envelope.request) {
+    return envelope.request as SparkRequest;
+  }
+  // Pre-0025 server: the RPC returned the request row directly.
   return data as SparkRequest;
 }
 

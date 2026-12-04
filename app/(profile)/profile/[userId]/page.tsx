@@ -31,6 +31,7 @@ import { getChatMedia, getMediaUrl } from "@/services/media-service";
 import { useCallActions } from "@/components/call/CallProvider";
 import { formatMessageTime } from "@/utils/helpers";
 import type { Profile } from "@/types";
+import { PUBLIC_PROFILE_COLUMNS } from "@/types";
 
 const supabase = createClient();
 
@@ -118,9 +119,11 @@ export default function PublicProfilePage() {
     const { data: { user } } = await supabase.auth.getUser();
     setCurrentUserId(user?.id ?? null);
 
+    // This profile may be someone else's: public columns only, never
+    // select("*") — their birth date is owner-only (migration 0012, T3).
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data } = await (supabase.from("profiles") as any)
-      .select("*")
+      .select(PUBLIC_PROFILE_COLUMNS)
       .eq("id", userId)
       .maybeSingle();
 
