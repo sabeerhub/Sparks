@@ -47,6 +47,7 @@ export default function AccountSettingsPage() {
   const [deleting, setDeleting] = useState(false);
   const [deleteConfirmText, setDeleteConfirmText] = useState("");
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [downloaded, setDownloaded] = useState(false);
   const [fullNameLockedUntil, setFullNameLockedUntil] = useState<string | null>(null);
   const [usernameLockedUntil, setUsernameLockedUntil] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
@@ -159,6 +160,34 @@ export default function AccountSettingsPage() {
     }
   };
 
+  const openDeleteConfirm = () => {
+    setDownloaded(false);
+    setDeleteConfirmText("");
+    setShowDeleteConfirm(true);
+  };
+
+  const closeDeleteConfirm = () => {
+    setShowDeleteConfirm(false);
+    setDeleteConfirmText("");
+    setDownloaded(false);
+  };
+
+  // The download offer inside the delete flow (T13 rework): the user is
+  // offered their data BEFORE the final confirmation, in plain words.
+  // Downloading is optional — they may skip it at their own risk — and
+  // the typed DELETE below stays the final approval.
+  const handleDownloadInDelete = async () => {
+    setExporting(true);
+    try {
+      await exportAccountData();
+      setDownloaded(true);
+    } catch {
+      flash("error", "Couldn't export data.");
+    } finally {
+      setExporting(false);
+    }
+  };
+
   const handleDelete = async () => {
     if (deleteConfirmText !== "DELETE") return;
     setDeleting(true);
@@ -239,7 +268,7 @@ export default function AccountSettingsPage() {
               </button>
               <RowDivider />
               <button
-                onClick={() => setShowDeleteConfirm(true)}
+                onClick={openDeleteConfirm}
                 className="pressable w-full flex items-center gap-3 px-4 py-4 text-left"
               >
                 <RowIcon icon={Trash2} tint="rgba(255,59,48,0.12)" color="var(--color-red)" />
@@ -255,9 +284,31 @@ export default function AccountSettingsPage() {
           <div className="glass-strong rounded-[28px] p-6 w-full max-w-sm">
             <h2 className="text-title font-bold mb-2">Delete your account?</h2>
             <p className="text-body mb-4 leading-relaxed" style={{ color: "var(--color-gray-1)" }}>
-              This permanently deletes your profile, messages, Sparks, and all data. This cannot be undone.
+              Your account will be closed now and permanently deleted after 90 days. Your profile, messages, Sparks, and all data will be gone. You can come back within 90 days by signing in again. After 90 days, your data cannot be recovered.
               Type <strong>DELETE</strong> to confirm.
             </p>
+            <div
+              className="rounded-[20px] px-4 py-3.5 mb-4"
+              style={{ background: "rgba(0,122,255,0.10)" }}
+            >
+              <p className="text-body font-medium leading-relaxed">
+                Download your data first. If you delete your account, your data cannot be recovered.
+              </p>
+              <button
+                onClick={handleDownloadInDelete}
+                disabled={exporting}
+                className="pressable mt-3 w-full flex items-center justify-center gap-2 py-2.5 rounded-full text-body font-semibold disabled:opacity-60"
+                style={{ background: "var(--color-blue)", color: "#fff" }}
+              >
+                <Download size={18} />
+                {exporting ? "Preparing download…" : downloaded ? "Downloaded — download again" : "Download my data"}
+              </button>
+              <p className="text-caption mt-2 leading-relaxed" style={{ color: "var(--color-gray-1)" }}>
+                {downloaded
+                  ? "Your data is downloaded. You can still change your mind — deleting is only final once you type DELETE below."
+                  : "You can skip the download, but once your account is deleted, your data is gone for good."}
+              </p>
+            </div>
             <input
               value={deleteConfirmText}
               onChange={(e) => setDeleteConfirmText(e.target.value)}
@@ -266,7 +317,7 @@ export default function AccountSettingsPage() {
             />
             <div className="flex gap-2">
               <button
-                onClick={() => { setShowDeleteConfirm(false); setDeleteConfirmText(""); }}
+                onClick={closeDeleteConfirm}
                 className="glass pressable flex-1 py-3 rounded-full text-body font-semibold"
               >
                 Cancel

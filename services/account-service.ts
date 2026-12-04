@@ -118,16 +118,79 @@ export async function updatePassword(newPassword: string, currentPassword: strin
 }
 
 /**
- * Permanently deletes the current user's account via a security-definer
- * RPC (migration 0014, T13 — deletes from auth.users; every other
- * table cascades via existing foreign key constraints, and the
- * unmigrated contact_nicknames / spark_transactions rows plus the
- * user's Storage metadata are deleted explicitly inside the function).
- * Irreversible. Signature unchanged: no arguments.
+ * Asks to delete the current user's account — the 90-DAY GRACE PERIOD
+ * (owner decision 2026-12-04, migration 0027). This does NOT delete
+ * anything yet: it calls the `request_account_deletion` RPC, which
+ * closes the account immediately (sets `deletion_requested_at`) and
+ * returns the date it will be permanently deleted (requested_at +
+ * 90 days). The permanent step runs later, from the cron job, through
+ * the `delete-account` Edge Function. The user can cancel inside the
+ * 90 days by signing in again (see handleClosedAccountOnSignIn).
+ *
+ * The old path called the `delete_own_account` RPC directly, but the
+ * 0014 version of that RPC deleted `storage.objects` rows from SQL —
+ * which Supabase forbids, so the whole delete failed live on
+ * 2026-12-04 (HTTP 403). Files are now deleted by the Edge Function
+ * through the Storage API at the permanent step. Irreversible after
+ * the 90 days. Returns the permanent-deletion date (ISO string).
  */
-export async function deleteOwnAccount(): Promise<void> {
-  const { error } = await supabase.rpc("delete_own_account");
+export async function deleteOwnAccount(): Promise<string> {
+  const { data, error } = await supabase.rpc("request_account_deletion");
   if (error) throw error;
+  if (typeof data !== "string" || !data) {
+    throw new Error("Couldn't delete account. Please try again.");
+  }
+  return data;
+}
+
+/**
+ * Cancels a pending deletion (restores the account). Only works
+ * inside the 90 days — after that the request has expired and the
+ * account is due for permanent deletion. Returns true when the
+ * account was restored, false when there was nothing to cancel or
+ * the window already expired.
+ */
+export async function cancelAccountDeletion(): Promise<boolean> {
+  const { data, error } = await supabase.rpc("cancel_account_deletion");
+  if (error) throw error;
+  return data === true;
+}
+
+/**
+ * Runs right after sign-in (useAuth.signIn). A user who closed their
+ * account can come back inside the 90 days by signing in again — this
+ * restores the account on the spot. After the 90 days the grace
+ * period is over: the sign-in is refused, the session is signed out,
+ * and the account stays closed for the cron job to erase.
+ *
+ * Fail-open: if the flag cannot be read (the migration has not run
+ * yet, or the row is missing), the account is treated as active —
+ * a missing column must never lock a user out.
+ */
+export async function handleClosedAccountOnSignIn(): Promise<"active" | "restored"> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return "active";
+
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase.from("profiles") as any)
+    .select("deletion_requested_at")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (error || !data) return "active";
+
+  const requested = (data as { deletion_requested_at?: string | null }).deletion_requested_at;
+  if (!requested) return "active";
+
+  const expiresAt = new Date(requested).getTime() + 90 * 24 * 60 * 60 * 1000;
+  if (Date.now() >= expiresAt) {
+    // Grace period over — the account cannot come back. Sign out so
+    // the closed session cannot be used, and say so plainly.
+    await supabase.auth.signOut();
+    throw new Error("Your account was closed and is being permanently deleted.");
+  }
+
+  const restored = await cancelAccountDeletion();
+  return restored ? "restored" : "active";
 }
 
 /**

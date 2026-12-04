@@ -10,6 +10,11 @@
  *      user_sessions, and a row with revoked_at set signs the device
  *      out and sends it to /login. Costs one extra DB query per
  *      authenticated request to a protected route.
+ *   5. Signing out a closed account (T13 grace period, migration
+ *      0027): a profile with deletion_requested_at set is signed out
+ *      and sent to /login, where signing in again restores it inside
+ *      the 90 days. Costs one more DB query per authenticated request
+ *      to a protected route.
  */
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -22,6 +27,7 @@ const PUBLIC_ROUTES = [
   "/api/cron/cleanup", // T10 (Wave F): Vercel Cron calls this logged-out;
   // the route itself enforces CRON_SECRET — this entry only stops
   // the login redirect from swallowing the cron call.
+  "/api/cron/delete-expired-accounts", // T13 (grace period): same as above.
   "/login",
   "/signup",
   "/verify-email",
@@ -97,6 +103,38 @@ export async function authMiddleware(request: NextRequest) {
         }
         return redirect;
       }
+    }
+  }
+
+  // T13 — 90-day grace period (migration 0027). A closed account
+  // (deletion_requested_at set) cannot use the app — not even on a
+  // device that stayed signed in after the request. Sign out (same
+  // cookie-carry pattern as T5) and send it to /login, where signing
+  // in again restores the account inside the 90 days (useAuth.signIn)
+  // or refuses it after the 90 days. Fail-open like T5: if the flag
+  // cannot be read (migration not run yet), the request is allowed.
+  if (user && !isPublicRoute) {
+    const { data: profileRow } = await supabase
+      .from("profiles")
+      .select("deletion_requested_at")
+      .eq("id", user.id)
+      .maybeSingle();
+
+    if (
+      (profileRow as { deletion_requested_at?: string | null } | null)
+        ?.deletion_requested_at
+    ) {
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // Still redirect: the check fires again on the next protected
+        // request, so the closed account stays locked out of the app.
+      }
+      const redirect = NextResponse.redirect(new URL("/login", request.url));
+      for (const cookie of response.cookies.getAll()) {
+        redirect.cookies.set(cookie);
+      }
+      return redirect;
     }
   }
 

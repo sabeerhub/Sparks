@@ -31,6 +31,7 @@ import {
   type SignUpInput,
 } from "@/services/auth-service";
 import { recordSession, revokeAllOtherSessions } from "@/services/session-service";
+import { handleClosedAccountOnSignIn } from "@/services/account-service";
 
 const supabase = createClient();
 
@@ -63,6 +64,13 @@ export function useAuth() {
 
   const signIn = useCallback(async (identifier: string, password: string) => {
     const data = await signInWithEmailOrUsername(identifier, password);
+    // 90-day grace period (T13, migration 0027): a user who closed
+    // their account can come back by signing in again inside the 90
+    // days — the account is restored on the spot. After the 90 days
+    // this throws (and signs the session out), so the closed account
+    // can never get back into the app. Runs before recordSession so
+    // an expired account never records a session.
+    await handleClosedAccountOnSignIn();
     setUser(data.user);
     recordSession().catch(() => {});
     return data;

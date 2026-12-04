@@ -121,11 +121,22 @@ export default function PublicProfilePage() {
 
     // This profile may be someone else's: public columns only, never
     // select("*") — their birth date is owner-only (migration 0012, T3).
+    // The deletion flag is read alongside (not part of the public
+    // columns): a closed account (deletion_requested_at set, T13 grace
+    // period, migration 0027) must not be seen by anyone, so it shows
+    // as if the profile does not exist.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data } = await (supabase.from("profiles") as any)
-      .select(PUBLIC_PROFILE_COLUMNS)
+      .select(`${PUBLIC_PROFILE_COLUMNS}, deletion_requested_at`)
       .eq("id", userId)
       .maybeSingle();
+
+    if ((data as { deletion_requested_at?: string | null } | null)?.deletion_requested_at) {
+      setProfile(null);
+      setMediaLoading(false);
+      setLoading(false);
+      return;
+    }
 
     setProfile(data as Profile | null);
     getSparkConnectionsCount(userId).then(setSparkConnections);

@@ -382,11 +382,14 @@ export async function searchUsers(query: string): Promise<Profile[]> {
   if (!q) return [];
   const pattern = escapeOrLikePattern(q);
   // Public columns only, never select("*") — another user's birth
-  // date is not searchable (migration 0012, T3).
+  // date is not searchable (migration 0012, T3). Closed accounts
+  // (deletion_requested_at set, T13 grace period, migration 0027)
+  // are hidden: a closed profile must not be found by anyone.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, error } = await (supabase.from("profiles") as any)
     .select(PUBLIC_PROFILE_COLUMNS)
     .or(`username.ilike.${pattern},full_name.ilike.${pattern}`)
+    .is("deletion_requested_at", null)
     .limit(20);
   if (error) throw error;
   return (data ?? []) as Profile[];
