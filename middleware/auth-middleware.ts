@@ -5,14 +5,23 @@
  *   1. Refreshing the Supabase session cookie on every request.
  *   2. Redirecting unauthenticated users away from protected routes.
  *   3. Redirecting authenticated users away from auth screens into the app.
+ *   4. Signing out a device whose session row was revoked (T5): the
+ *      current session's refresh-token hash is looked up in
+ *      user_sessions, and a row with revoked_at set signs the device
+ *      out and sends it to /login. Costs one extra DB query per
+ *      authenticated request to a protected route.
  */
 
 import { NextResponse, type NextRequest } from "next/server";
 import { createServerClient, type CookieOptions } from "@supabase/ssr";
+import { hashRefreshToken } from "@/lib/session-token-hash";
 
 const PUBLIC_ROUTES = [
   "/",
   "/og-image", // v1.13.0: share-preview photo — crawlers (WhatsApp/X) fetch it logged-out
+  "/api/cron/cleanup", // T10 (Wave F): Vercel Cron calls this logged-out;
+  // the route itself enforces CRON_SECRET — this entry only stops
+  // the login redirect from swallowing the cron call.
   "/login",
   "/signup",
   "/verify-email",
@@ -48,6 +57,48 @@ export async function authMiddleware(request: NextRequest) {
   const isPublicRoute = PUBLIC_ROUTES.some(
     (r) => path === r || path.startsWith(r + "/")
   );
+
+  // T5 — enforce single-device revoke. revokeSession() only sets
+  // revoked_at; nothing else in the system reads it, so the check
+  // lives here, on every authenticated request to a protected route.
+  // The current session is identified by the SHA-256 hash of its
+  // refresh token (never the token itself — T2).
+  //
+  // Fail-open by design: if there is no matching row (the session was
+  // never recorded — recordSession() is best-effort — or the stored
+  // hash went stale after a refresh-token rotation), the request is
+  // allowed. Failing closed here would lock out users whose device
+  // row simply failed to record. The trade-off is that revocation
+  // only bites for sessions whose row can still be matched by hash.
+  if (user && !isPublicRoute) {
+    const { data: { session } } = await supabase.auth.getSession();
+    const tokenHash = await hashRefreshToken(session?.refresh_token);
+    if (tokenHash) {
+      const { data: sessionRow } = await supabase
+        .from("user_sessions")
+        .select("revoked_at")
+        .eq("user_id", user.id)
+        .eq("refresh_token_hash", tokenHash)
+        .maybeSingle();
+
+      if (sessionRow?.revoked_at) {
+        // Sign out (clears the session cookies on `response`), then
+        // redirect to /login carrying those cleared cookies over —
+        // returning a fresh redirect response would drop them.
+        try {
+          await supabase.auth.signOut();
+        } catch {
+          // Still redirect: the revoked check fires again on the next
+          // protected request, so the device stays locked out of the app.
+        }
+        const redirect = NextResponse.redirect(new URL("/login", request.url));
+        for (const cookie of response.cookies.getAll()) {
+          redirect.cookies.set(cookie);
+        }
+        return redirect;
+      }
+    }
+  }
 
   if (!user && !isPublicRoute) {
     const redirectUrl = new URL("/login", request.url);

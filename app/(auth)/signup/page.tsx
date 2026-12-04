@@ -18,10 +18,10 @@
  *
  * The final submit is the same signUp call as before — same Supabase
  * calls, same redirects, same error messages. The date of birth is
- * stored in profiles.date_of_birth (migration 0008) in the same insert
- * that creates the profile row: if the column does not exist yet the
- * insert fails visibly and signup stops — the DOB is never silently
- * dropped. Run migration 0008 before this goes live.
+ * stored in the owner-only profile_private table (migration 0012, T3)
+ * right after the insert that creates the profile row: if the table
+ * does not exist yet the insert fails visibly and signup stops — the
+ * DOB is never silently dropped. Run migration 0012 before this goes live.
  */
 
 import { useState } from "react";

@@ -9,7 +9,9 @@
  */
 
 import { createClient } from "@/lib/supabase";
+import { checkUsernameAvailable } from "@/services/auth-service";
 import type { Chat, ChatMember, ChatListItem, Profile } from "@/types";
+import { PUBLIC_PROFILE_COLUMNS } from "@/types";
 
 const supabase = createClient();
 
@@ -69,40 +71,70 @@ export async function fetchChatList(userId: string): Promise<ChatListItem[]> {
 
   const chatIds = uniqueMemberships.map((m) => m.chat_id);
 
-  // v1.9.0 — these four reads were sequential awaits (7 round trips
+  // v1.9.0 — these reads were sequential awaits (7 round trips
   // before the list could paint — the 5–8s skeleton stare on a cold
   // connection). They only need chatIds, so they run in parallel now.
-  // The last-messages read is capped: it is ordered newest-first and
-  // only the first row per chat is ever used.
-  const [chatsQuery, lastMessagesQuery, otherMembersQuery, otherMessagesQuery] = await Promise.all([
+  //
+  // T15 — BOUND: the old code fetched up to 1,000 message rows across
+  // ALL chats to compute one preview per chat, and fetched EVERY id of
+  // every message from the other participant (unbounded) for the
+  // unread counts. A very large chat turned opening the list into a
+  // heavy read. Now each chat gets exactly what its row needs, in two
+  // small parallel queries per chat: its single latest message (1 row)
+  // for the preview, and the ids of its most recent 100 messages from
+  // the other participant for the unread badge — so the badge caps at
+  // 100 per chat (recorded, not hidden: a backlog older than that
+  // shows 100, not the true count). Trade-off, recorded: 2 small
+  // queries per chat instead of 2 big ones in total — fine for a
+  // normal chat count, each one indexed on chat_id.
+  const [chatsQuery, perChatQuery, otherMembersQuery] = await Promise.all([
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (supabase.from("chats") as any)
       .select("id, created_by, is_group, is_self_chat, created_at, last_message_at")
       .in("id", chatIds),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (supabase.from("messages") as any)
-      .select("chat_id, content, content_type, deleted_at, created_at")
-      .in("chat_id", chatIds)
-      .order("created_at", { ascending: false })
-      .limit(1000),
+    Promise.all(
+      chatIds.map(async (chatId) => {
+        const [latestQuery, otherIdsQuery] = await Promise.all([
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (supabase.from("messages") as any)
+            .select("chat_id, content, content_type, deleted_at, created_at")
+            .eq("chat_id", chatId)
+            .order("created_at", { ascending: false })
+            .limit(1),
+          // eslint-disable-next-line @typescript-eslint/no-explicit-any
+          (supabase.from("messages") as any)
+            .select("id, chat_id")
+            .eq("chat_id", chatId)
+            .neq("sender_id", userId)
+            .order("created_at", { ascending: false })
+            .limit(100),
+        ]);
+        return {
+          latest: (latestQuery.data?.[0] ?? null) as {
+            chat_id: string;
+            content: string;
+            content_type: string;
+            deleted_at: string | null;
+          } | null,
+          otherIds: (otherIdsQuery.data ?? []) as { id: string; chat_id: string }[],
+        };
+      })
+    ),
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     (supabase.from("chat_members") as any)
       .select("chat_id, user_id")
       .in("chat_id", chatIds)
       .neq("user_id", userId),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (supabase.from("messages") as any)
-      .select("id, chat_id")
-      .in("chat_id", chatIds)
-      .neq("sender_id", userId),
   ]);
 
   if (chatsQuery.error) throw chatsQuery.error;
   const chats = chatsQuery.data as ChatRow[] | null;
 
   const lastMessageByChatId = new Map<string, { content: string; content_type: string; deleted_at: string | null }>();
-  (lastMessagesQuery.data ?? []).forEach((row: { chat_id: string; content: string; content_type: string; deleted_at: string | null }) => {
-    if (!lastMessageByChatId.has(row.chat_id)) lastMessageByChatId.set(row.chat_id, row);
+  const otherMessageIds: { id: string; chat_id: string }[] = [];
+  (perChatQuery ?? []).forEach(({ latest, otherIds }) => {
+    if (latest) lastMessageByChatId.set(latest.chat_id, latest);
+    otherMessageIds.push(...otherIds);
   });
 
   const chatById = new Map<string, ChatRow>();
@@ -118,12 +150,14 @@ export async function fetchChatList(userId: string): Promise<ChatListItem[]> {
   const otherUserIds = [...new Set([...(otherMembers?.map((r) => r.user_id) ?? []), userId])];
 
   // v1.9.0 — profiles and receipts run in parallel with each other
-  // (the receipts read needs only the message ids from round 2).
-  const otherMessageIds = (otherMessagesQuery.data ?? []) as { id: string; chat_id: string }[];
+  // (the receipts read needs only the message ids from round 2,
+  // now bounded per chat — see the T15 note above).
   const [profilesQuery, readQuery] = await Promise.all([
     otherUserIds.length
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ? (supabase.from("profiles") as any).select("*").in("id", otherUserIds)
+      // Other participants' profiles: public columns only, never
+      // select("*") — date_of_birth is owner-only (migration 0012, T3).
+      ? (supabase.from("profiles") as any).select(PUBLIC_PROFILE_COLUMNS).in("id", otherUserIds)
       : Promise.resolve({ data: [] as Profile[], error: null }),
     otherMessageIds.length
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -314,18 +348,90 @@ export async function findDirectChatId(otherUserId: string): Promise<string | nu
   return (shared ?? [])[0]?.chat_id ?? null;
 }
 
+/**
+ * Escapes a raw search term into one LIKE pattern value for use inside
+ * a PostgREST `.or()` filter (T15). Two layers, in this order —
+ * verified against the PostgREST docs, not guessed:
+ *
+ *   1. LIKE: backslash is Postgres's default LIKE escape, so \% and \_
+ *      match literally. Backslash is escaped first, so the backslashes
+ *      added here are not read as escapes themselves. (Same escaping
+ *      services/message-service.ts already uses for its .ilike() calls.)
+ *   2. PostgREST grammar: a comma (or . : ( )) inside a filter value
+ *      splits the .or() list unless the value is wrapped in double
+ *      quotes (PostgREST docs, "Reserved characters"). Inside quotes,
+ *      a double quote is \" and a backslash is \\ — escaping those
+ *      doubles the backslashes from step 1, which PostgREST un-escapes
+ *      exactly once, leaving the LIKE pattern intact.
+ *
+ * The % wildcards are added AFTER step 1 (they are intentional, not
+ * user input) and the whole value is always quoted, so every reserved
+ * character is safe — not just commas. E.g. q = `100%,x` becomes the
+ * filter value `"%100\\%,x%"` on the wire; PostgREST strips the quotes
+ * and un-escapes once, LIKE sees %100\%,x% and matches the literal text.
+ */
+function escapeOrLikePattern(raw: string): string {
+  const likeEscaped = raw.replace(/[\\%_]/g, (c) => `\\${c}`);
+  const value = `%${likeEscaped}%`;
+  const quoted = value.replace(/[\\"]/g, (c) => `\\${c}`);
+  return `"${quoted}"`;
+}
+
 export async function searchUsers(query: string): Promise<Profile[]> {
-  if (!query.trim()) return [];
+  const q = query.trim();
+  if (!q) return [];
+  const pattern = escapeOrLikePattern(q);
+  // Public columns only, never select("*") — another user's birth
+  // date is not searchable (migration 0012, T3).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, error } = await (supabase.from("profiles") as any)
-    .select("*")
-    .or(`username.ilike.%${query}%,full_name.ilike.%${query}%`)
+    .select(PUBLIC_PROFILE_COLUMNS)
+    .or(`username.ilike.${pattern},full_name.ilike.${pattern}`)
     .limit(20);
   if (error) throw error;
   return (data ?? []) as Profile[];
 }
 
 export async function updateOwnProfile(userId: string, patch: Partial<Profile>) {
+  // T15 — a username change through this path used to skip the
+  // availability check (the unique index was the only backstop). No
+  // caller passes a username today (the edit page shows it read-only;
+  // the settings pages patch settings fields; uploadAvatar patches
+  // avatar_url) — this guards the path for any future caller.
+  //   • Normalised the same way signup does (trim + lowercase), so
+  //     the name written here matches the name the availability RPC
+  //     checked and the case-insensitive unique index enforces.
+  //   • Format checked too: the same rule the signup flow enforces
+  //     (3–24 chars, letters/numbers/underscores). The DB CHECK only
+  //     constrains length, so without this a tampered client could
+  //     store a name signup would never allow.
+  //   • Unchanged name skips the check: is_username_available() sees
+  //     the caller's own row as taken, so re-saving your own name
+  //     would otherwise fail.
+  //   • The RPC is advisory, not the backstop: it fails open when its
+  //     per-username hourly cap is hit (migration 0013) and returns
+  //     false on error. The unique index on lower(username) is still
+  //     what finally refuses a duplicate — this check is what gives
+  //     the user a clear "already taken" error instead of a raw DB
+  //     error. No import cycle: auth-service imports only
+  //     lib/supabase, lib/crypto and types (verified 2026-12-04).
+  if (typeof patch.username === "string" && patch.username.trim() !== "") {
+    const wanted = patch.username.trim().toLowerCase();
+    if (!/^[a-z0-9_]{3,24}$/.test(wanted)) {
+      throw new Error("Username must be 3–24 characters, letters/numbers/underscores only.");
+    }
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: current } = await (supabase.from("profiles") as any)
+      .select("username")
+      .eq("id", userId)
+      .maybeSingle();
+    const currentUsername = (current as { username?: string } | null)?.username?.toLowerCase();
+    if (wanted !== currentUsername) {
+      const available = await checkUsernameAvailable(wanted);
+      if (!available) throw new Error("Username already taken.");
+    }
+    patch = { ...patch, username: wanted };
+  }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { error } = await (supabase.from("profiles") as any).update(patch).eq("id", userId);
   if (error) throw error;
@@ -368,11 +474,24 @@ export async function getSparkConnectionsCount(userId: string): Promise<number> 
 
 /** Marks every unread message from the other participant in a chat as read. */
 export async function markChatRead(chatId: string, userId: string) {
+  // T15 — BOUND: the old code selected EVERY message id in the chat,
+  // unbounded, and upserted a receipt for each. A very large chat
+  // turned an ordinary open into a heavy write. Only the most recent
+  // 200 messages from the other participant are marked read — chat
+  // history loads 50 at a time, so 200 covers the messages a user
+  // could plausibly have seen when opening a chat plus scrollback.
+  // Residual, recorded not hidden: messages older than that stay
+  // unread, so the unread badge can persist for a very old unread
+  // backlog. (Bound chosen: 200. Called on every chat open —
+  // app/(chat)/chats/[chatId]/page.tsx, chats/page.tsx, hidden/page.tsx,
+  // components/chat/DesktopSidebar.tsx.)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data } = await (supabase.from("messages") as any)
     .select("id")
     .eq("chat_id", chatId)
-    .neq("sender_id", userId);
+    .neq("sender_id", userId)
+    .order("created_at", { ascending: false })
+    .limit(200);
 
   const messageIds = (data ?? []).map((m: { id: string }) => m.id);
   if (!messageIds.length) return;
@@ -443,9 +562,11 @@ export async function getBlockedUsers(): Promise<Profile[]> {
   const blockedIds = (blocks ?? []).map((b: { blocked_id: string }) => b.blocked_id);
   if (!blockedIds.length) return [];
 
+  // Blocked users' profiles: public columns only, never select("*")
+  // (migration 0012, T3).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: profiles } = await (supabase.from("profiles") as any)
-    .select("*")
+    .select(PUBLIC_PROFILE_COLUMNS)
     .in("id", blockedIds);
 
   return (profiles ?? []) as Profile[];

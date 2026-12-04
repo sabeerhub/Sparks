@@ -63,12 +63,27 @@ export async function sendMessage({
 
   if (error) throw error;
 
+  // Wave J (T11 follow-up, migration 0025): send_message no longer
+  // raises on refusal — it returns a jsonb envelope { ok, message_id |
+  // error_code, message } so the transaction commits and the
+  // security_events row written before the refusal persists. A refusal
+  // is re-thrown here with the same message the UI already handled
+  // when the RPC raised. Transport errors still surface via `error`.
+  const envelope = data as { ok?: boolean; message_id?: string; message?: string } | null;
+  if (envelope && typeof envelope === "object" && envelope.ok === false) {
+    throw new Error(envelope.message ?? "Couldn't send message. Please try again.");
+  }
+  const messageId =
+    envelope && typeof envelope === "object" && envelope.ok === true && envelope.message_id
+      ? envelope.message_id
+      : (data as string); // Pre-0025 server: the RPC returned the id directly.
+
   // v1.10.0 — the old code awaited getUser() here, a whole extra
   // network round trip AFTER the insert, before the "Sending…" tick
   // could flip to sent. The sender id is already known (or read from
   // the local session), so resolving no longer waits on the network.
   return {
-    id: data as string,
+    id: messageId,
     chat_id: chatId,
     sender_id: senderId ?? (await getLocalUserId()),
     text: plaintext,

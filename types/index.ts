@@ -2,14 +2,33 @@
  * types/index.ts
  */
 
+/**
+ * The columns any authenticated user may see of ANOTHER user's profile.
+ * Use this — never select("*") — for every read of someone else's row
+ * (search, chat list, Spark request lists, profile pages, call
+ * history). The list is the union of what those screens actually
+ * render: identity (id, username, full_name, avatar_url, bio,
+ * location), public badges (is_verified, is_premium), presence
+ * (is_online, last_seen_at), and join date (created_at).
+ *
+ * Deliberately NOT in here: date_of_birth (owner-only, lives in
+ * profile_private since migration 0012 — T3), public_key (written at
+ * signup for a future E2E version, never read for other users),
+ * is_admin (migration 0020 — the admin flag; other users must never
+ * see who the admin is, and no client call may change it), and
+ * every settings-like column (notify_*, theme_preference, font_size,
+ * bubble_size, visibility toggles) — those are the owner's own
+ * settings, read only on their own row.
+ */
+export const PUBLIC_PROFILE_COLUMNS =
+  "id, username, full_name, avatar_url, bio, location, is_verified, is_premium, is_online, last_seen_at, created_at";
+
 export interface Profile {
   id: string;
   username: string;
   full_name: string;
   avatar_url: string | null;
   bio: string | null;
-  /** v1.12.0 — date of birth collected at signup (migration 0008). Null for older accounts. */
-  date_of_birth: string | null;
   location: string | null;
   last_seen_visible: boolean;
   online_status_visible: boolean;
@@ -28,6 +47,11 @@ export interface Profile {
   bubble_size: "compact" | "standard" | "large";
   is_premium: boolean;
   is_verified: boolean;
+  // Migration 0020 — admin flag for the future Sparks Control
+  // dashboard. Default false; only the owner sets it, via SQL in the
+  // Supabase dashboard. Never in PUBLIC_PROFILE_COLUMNS, and a DB
+  // trigger blocks any client-role change to it.
+  is_admin: boolean;
   public_key: string;
   spark_count: number;
   username_updated_at: string | null;
@@ -37,6 +61,24 @@ export interface Profile {
   created_at: string;
   updated_at: string;
 }
+
+/**
+ * Owner-only profile data (migration 0012, T3). One row per user in
+ * public.profile_private, RLS owner-only. date_of_birth is collected
+ * at signup (v1.12.0) and stored here — never in public.profiles, so
+ * no other authenticated user can read it. Null (or no row) for
+ * accounts created before 0008 and for OAuth accounts that never went
+ * through the DOB step.
+ */
+export interface ProfilePrivate {
+  user_id: string;
+  date_of_birth: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+/** The owner's own full profile: public fields plus their birth date. */
+export type OwnProfile = Profile & { date_of_birth: string | null };
 
 export interface Chat {
   id: string;
@@ -147,7 +189,7 @@ export interface UserSession {
   id: string;
   user_id: string;
   device_label: string;
-  refresh_token_id: string;
+  refresh_token_hash: string;
   created_at: string;
   last_active_at: string;
   revoked_at: string | null;
@@ -201,6 +243,7 @@ export interface Database {
   public: {
     Tables: {
       profiles: { Row: Profile; Insert: Partial<Profile>; Update: Partial<Profile>; Relationships: [] };
+      profile_private: { Row: ProfilePrivate; Insert: Partial<ProfilePrivate>; Update: Partial<ProfilePrivate>; Relationships: [] };
       chats: { Row: Chat; Insert: Partial<Chat>; Update: Partial<Chat>; Relationships: [] };
       chat_members: { Row: ChatMember; Insert: Partial<ChatMember>; Update: Partial<ChatMember>; Relationships: [] };
       messages: { Row: EncryptedMessageRow; Insert: Partial<EncryptedMessageRow>; Update: Partial<EncryptedMessageRow>; Relationships: [] };
@@ -210,12 +253,16 @@ export interface Database {
       blocked_users: { Row: BlockedUser; Insert: Partial<BlockedUser>; Update: Partial<BlockedUser>; Relationships: [] };
       typing_status: { Row: TypingStatus; Insert: Partial<TypingStatus>; Update: Partial<TypingStatus>; Relationships: [] };
       spark_requests: { Row: SparkRequest; Insert: Partial<SparkRequest>; Update: Partial<SparkRequest>; Relationships: [] };
+      contact_nicknames: { Row: ContactNickname; Insert: Partial<ContactNickname>; Update: Partial<ContactNickname>; Relationships: [] };
+      spark_transactions: { Row: SparkTransaction; Insert: Partial<SparkTransaction>; Update: Partial<SparkTransaction>; Relationships: [] };
+      security_events: { Row: SecurityEvent; Insert: Partial<SecurityEvent>; Update: Partial<SecurityEvent>; Relationships: [] };
       calls: { Row: { id: string; caller_id: string; callee_id: string; call_type: "voice" | "video"; status: "ringing" | "accepted" | "declined" | "missed" | "ended"; started_at: string; answered_at: string | null; ended_at: string | null }; Insert: Partial<{ id: string; caller_id: string; callee_id: string; call_type: "voice" | "video"; status: "ringing" | "accepted" | "declined" | "missed" | "ended"; started_at: string; answered_at: string | null; ended_at: string | null }>; Update: Partial<{ id: string; caller_id: string; callee_id: string; call_type: "voice" | "video"; status: "ringing" | "accepted" | "declined" | "missed" | "ended"; started_at: string; answered_at: string | null; ended_at: string | null }>; Relationships: [] };
       notifications: { Row: AppNotification; Insert: Partial<AppNotification>; Update: Partial<AppNotification>; Relationships: [] };
     };
     Views: Record<string, never>;
     Functions: {
       create_direct_chat: { Args: { p_other_user_id: string }; Returns: string };
+      get_or_create_self_chat: { Args: Record<string, never>; Returns: string };
       send_message: {
         Args: {
           p_chat_id: string;
@@ -228,8 +275,7 @@ export interface Database {
       };
       can_send_message: { Args: { p_limit?: number }; Returns: boolean };
       is_username_available: { Args: { p_username: string }; Returns: boolean };
-      cleanup_failed_signup: { Args: { p_email: string }; Returns: void };
-      email_for_username: { Args: { p_username: string }; Returns: string | null };
+      cleanup_failed_signup: { Args: { p_email: string; p_user_id: string }; Returns: void };
       has_accepted_spark: { Args: { p_other_user_id: string }; Returns: boolean };
       send_spark_request: { Args: { p_receiver_id: string; p_message?: string | null }; Returns: SparkRequest };
       respond_to_spark_request: { Args: { p_request_id: string; p_accept: boolean }; Returns: string | null };
@@ -263,4 +309,32 @@ export interface ContactNickname {
   nickname: string;
   created_at: string;
   updated_at: string;
+}
+
+// ─── Spark Transactions (stub) ────────────────────────────────────────────
+// Migration 0024 — minimal table so exportAccountData's query returns
+// real rows instead of silently returning nothing. STUB ONLY: no
+// awarding logic writes to this table yet. The real points ledger
+// design (docs/points-system-design.md) is a separate, unbuilt
+// `spark_point_events` table — see the 0024 header before building
+// on this.
+export interface SparkTransaction {
+  id: string;
+  user_id: string;
+  amount: number;
+  reason: string;
+  created_at: string;
+}
+
+// ─── Security Events (T11 log) ────────────────────────────────────────────
+// Migration 0019 — the monitoring log. RLS default-deny for clients;
+// only the SECURITY DEFINER log_security_event() writes, and only an
+// admin (profiles.is_admin, migration 0020) may SELECT. No UI reads
+// this yet — the future Sparks Control dashboard will.
+export interface SecurityEvent {
+  id: string;
+  user_id: string | null;
+  event_type: "send_blocked" | "rate_limit_hit" | "call_refused" | "login_failed" | "spark_refused";
+  details: Record<string, unknown> | null;
+  created_at: string;
 }
