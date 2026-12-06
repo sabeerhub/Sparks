@@ -112,8 +112,20 @@ export default function ChatThreadPage() {
       // from the local session (no network), the other person's profile
       // comes from the cached chat list first, and the server fetch
       // only refreshes it in the background.
+      //
+      // 2026-12-06 — getSession() can come back empty in the live app
+      // even while the user is signed in (the sidebar's getUser() works
+      // fine in the same session), and when it does, currentUserId stays
+      // null and the mark-read effect below never runs — that is why
+      // unread badges never cleared. So fall back to getUser() (one
+      // network call, proven to work here) when the local session has
+      // no user.
       const { data: { session } } = await supabase.auth.getSession();
-      const userId = session?.user.id;
+      let userId = session?.user.id;
+      if (!userId) {
+        const { data: { user } } = await supabase.auth.getUser();
+        userId = user?.id;
+      }
       if (!userId || cancelled) return;
       setCurrentUserId(userId);
 
