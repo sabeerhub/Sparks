@@ -13,6 +13,7 @@ import {
   updatePassword,
   deleteOwnAccount,
   exportAccountData,
+  restoreUsedThisYear,
 } from "@/services/account-service";
 import { useAuth } from "@/hooks/useAuth";
 import { createClient } from "@/lib/supabase";
@@ -51,6 +52,10 @@ export default function AccountSettingsPage() {
   const [fullNameLockedUntil, setFullNameLockedUntil] = useState<string | null>(null);
   const [usernameLockedUntil, setUsernameLockedUntil] = useState<string | null>(null);
   const [exporting, setExporting] = useState(false);
+  // One restore per year (owner decision 2026-12-06): whether the
+  // account already used its restore, so the delete screen can say
+  // honestly whether this delete could still be undone.
+  const [restoreAlreadyUsed, setRestoreAlreadyUsed] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -60,13 +65,17 @@ export default function AccountSettingsPage() {
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data } = await (supabase.from("profiles") as any)
-        .select("full_name, username, full_name_updated_at, username_updated_at")
+        .select("full_name, username, full_name_updated_at, username_updated_at, last_account_restored_at")
         .eq("id", user.id)
         .maybeSingle();
       setFullName(data?.full_name ?? "");
       setUsername(data?.username ?? "");
       setFullNameLockedUntil(data?.full_name_updated_at ?? null);
       setUsernameLockedUntil(data?.username_updated_at ?? null);
+      // Fail-open like the grace-period checks: if the column cannot
+      // be read (migration 0028 not run yet), the screen says a
+      // restore is available — the server still enforces the rule.
+      setRestoreAlreadyUsed(restoreUsedThisYear(data?.last_account_restored_at ?? null));
     })();
   }, [router]);
 
@@ -284,7 +293,11 @@ export default function AccountSettingsPage() {
           <div className="glass-strong rounded-[28px] p-6 w-full max-w-sm">
             <h2 className="text-title font-bold mb-2">Delete your account?</h2>
             <p className="text-body mb-4 leading-relaxed" style={{ color: "var(--color-gray-1)" }}>
-              Your account will be closed now and permanently deleted after 90 days. Your profile, messages, Sparks, and all data will be gone. You can come back within 90 days by signing in again. After 90 days, your data cannot be recovered.
+              Your account will be closed now and permanently deleted after 90 days. Your profile, messages, Sparks, and all data will be gone.{" "}
+              {restoreAlreadyUsed
+                ? "You already used your one restore this year — if you delete now, this is final and cannot be brought back."
+                : "You can come back once a year, and you have not used your restore this year: within 90 days, signing in and choosing “Come back” brings your account back."}{" "}
+              After 90 days, your data cannot be recovered.
               Type <strong>DELETE</strong> to confirm.
             </p>
             <div

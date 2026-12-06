@@ -64,16 +64,24 @@ export function useAuth() {
 
   const signIn = useCallback(async (identifier: string, password: string) => {
     const data = await signInWithEmailOrUsername(identifier, password);
-    // 90-day grace period (T13, migration 0027): a user who closed
-    // their account can come back by signing in again inside the 90
-    // days — the account is restored on the spot. After the 90 days
-    // this throws (and signs the session out), so the closed account
-    // can never get back into the app. Runs before recordSession so
-    // an expired account never records a session.
-    await handleClosedAccountOnSignIn();
+    // 90-day grace period (T13, migration 0027): a closed account
+    // must NOT be restored silently — the owner found that flaw live
+    // on 2026-12-06 (logging in again brought the account straight
+    // back with no warning). handleClosedAccountOnSignIn only reports
+    // the state now; the login page asks ("Come back" / "Keep it
+    // deleted") and only an explicit "Come back" restores it, once a
+    // year (0028). After the 90 days this throws (and signs the
+    // session out), so the closed account can never get back into the
+    // app. A closed account gets no session recorded and no user set
+    // here — it has not decided yet. Runs before recordSession so an
+    // expired or undecided account never records a session.
+    const closed = await handleClosedAccountOnSignIn();
+    if (closed.status === "closed") {
+      return { closedAccount: closed };
+    }
     setUser(data.user);
     recordSession().catch(() => {});
-    return data;
+    return { closedAccount: null };
   }, []);
 
   const resendVerificationEmail = useCallback(async (email: string) => {

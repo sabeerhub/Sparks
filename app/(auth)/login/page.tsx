@@ -17,16 +17,39 @@ import { AuthShell } from "@/components/auth/AuthShell";
 import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/hooks/useAuth";
+import {
+  cancelAccountDeletion,
+  type ClosedAccountSignIn,
+} from "@/services/account-service";
+
+type ClosedAccount = Extract<ClosedAccountSignIn, { status: "closed" }>;
+
+/** Plain date for "permanently deleted on …" — e.g. "5 March 2027". */
+function formatDeleteDate(iso: string): string {
+  return new Date(iso).toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "long",
+    day: "numeric",
+  });
+}
 
 export default function LoginPage() {
   const router = useRouter();
-  const { signIn } = useAuth();
+  const { signIn, logout } = useAuth();
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // A closed account that just signed in (90-day grace period, T13).
+  // The sign-in stops here — nothing is restored until the user
+  // explicitly picks "Come back". Set from the sign-in result.
+  const [closedAccount, setClosedAccount] = useState<ClosedAccount | null>(null);
+  const [restoring, setRestoring] = useState(false);
+  // Shown on the normal form after "Keep it deleted": the account
+  // stays closed, and the date it will be erased for good.
+  const [keptDeletedOn, setKeptDeletedOn] = useState<string | null>(null);
 
   const verified =
     typeof window !== "undefined" &&
@@ -37,9 +60,17 @@ export default function LoginPage() {
     if (!trimmed) { setError("Enter your email or username."); return; }
     if (!password) { setError("Enter your password."); return; }
     setError(null);
+    setKeptDeletedOn(null);
     setLoading(true);
     try {
-      await signIn(trimmed, password);
+      const result = await signIn(trimmed, password);
+      // Closed account inside the 90 days: stop here and ASK first.
+      // Nothing is restored by signing in alone (owner decision
+      // 2026-12-06 — the old silent restore is gone).
+      if (result.closedAccount) {
+        setClosedAccount(result.closedAccount);
+        return;
+      }
       router.push("/chats");
     } catch (err) {
       let message = "Invalid email/username or password.";
@@ -52,6 +83,113 @@ export default function LoginPage() {
       setLoading(false);
     }
   };
+
+  // "Come back" — the ONLY place a restore is triggered. The server
+  // enforces the once-a-year rule (0028), so a refusal here is the
+  // real answer, not a stale screen: if the restore is already used
+  // this year, the screen switches to the used-up message instead.
+  const handleComeBack = async () => {
+    if (!closedAccount) return;
+    setError(null);
+    setRestoring(true);
+    try {
+      const result = await cancelAccountDeletion();
+      if (result === "restored") {
+        router.push("/chats");
+        return;
+      }
+      if (result === "restore_used_this_year") {
+        setClosedAccount({ ...closedAccount, restoreAvailable: false });
+        return;
+      }
+      if (result === "nothing_to_cancel") {
+        // Already active (restored elsewhere) — just go in.
+        router.push("/chats");
+        return;
+      }
+      // "expired": the 90 days ran out while deciding. End the
+      // session and say so plainly.
+      await logout();
+      setClosedAccount(null);
+      setError("Your account was closed and is being permanently deleted.");
+    } catch {
+      setError("Couldn't restore your account. Please try again.");
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  // "Keep it deleted" — sign out and leave the deletion request
+  // exactly as it is, so the account stays closed for the cron job
+  // to erase after its 90 days. Nothing is cancelled here.
+  const handleKeepDeleted = async () => {
+    if (!closedAccount) return;
+    setRestoring(true);
+    try {
+      await logout();
+    } finally {
+      setKeptDeletedOn(closedAccount.deleteOn);
+      setClosedAccount(null);
+      setRestoring(false);
+    }
+  };
+
+  // ── Closed account: ask before restoring ─────────────────────────
+  // Signing in alone restores nothing. The user picks: come back
+  // (restore, once a year) or keep it deleted (sign out, deletion
+  // stays in place). If the one restore for the year is already
+  // used, there is no "Come back" — only the plain fact and the
+  // choice to keep it deleted.
+  if (closedAccount) {
+    const deleteOn = formatDeleteDate(closedAccount.deleteOn);
+    return (
+      <AuthShell
+        title="Your account is closed"
+        subtitle={`It will be permanently deleted on ${deleteOn}.`}
+        footer={
+          <p className="text-caption" style={{ color: "var(--color-gray-1)" }}>
+            Don&apos;t have an account?{" "}
+            <Link href="/signup" className="pressable font-semibold" style={{ color: "var(--color-blue)" }}>
+              Create Account
+            </Link>
+          </p>
+        }
+      >
+        {closedAccount.restoreAvailable ? (
+          <p className="text-body leading-relaxed mb-5" style={{ color: "var(--color-gray-1)" }}>
+            Do you want to come back, or keep it deleted? Coming back
+            restores your account, and uses your one restore for this year.
+          </p>
+        ) : (
+          <p className="text-body leading-relaxed mb-5" style={{ color: "var(--color-gray-1)" }}>
+            You already used your one restore this year, so this account
+            cannot be brought back. It will be permanently deleted on{" "}
+            {deleteOn}.
+          </p>
+        )}
+
+        {error && (
+          <div className="rounded-xl px-4 py-3 mb-4 text-body" style={{ background: "rgba(255,59,48,0.08)", color: "var(--color-red)" }}>
+            <p className="font-medium">{error}</p>
+          </div>
+        )}
+
+        {closedAccount.restoreAvailable && (
+          <Button fullWidth shape="rounded" loading={restoring} onClick={handleComeBack} className="mt-1">Come back</Button>
+        )}
+        <Button
+          fullWidth
+          shape="rounded"
+          variant="secondary"
+          loading={restoring}
+          onClick={handleKeepDeleted}
+          className={closedAccount.restoreAvailable ? "mt-3" : "mt-1"}
+        >
+          Keep it deleted
+        </Button>
+      </AuthShell>
+    );
+  }
 
   return (
     <AuthShell
@@ -69,6 +207,12 @@ export default function LoginPage() {
       {verified && (
         <div className="rounded-xl px-4 py-3 mb-5 text-body font-medium" style={{ color: "var(--color-green)", background: "rgba(52,199,89,0.12)" }}>
           ✓ Email verified — you can now log in.
+        </div>
+      )}
+
+      {keptDeletedOn && (
+        <div className="rounded-xl px-4 py-3 mb-5 text-body leading-relaxed" style={{ color: "var(--color-gray-1)", background: "var(--color-gray-2)" }}>
+          Your account stays closed. It will be permanently deleted on {formatDeleteDate(keptDeletedOn)}.
         </div>
       )}
 

@@ -12,9 +12,14 @@
  *      authenticated request to a protected route.
  *   5. Signing out a closed account (T13 grace period, migration
  *      0027): a profile with deletion_requested_at set is signed out
- *      and sent to /login, where signing in again restores it inside
- *      the 90 days. Costs one more DB query per authenticated request
- *      to a protected route.
+ *      and sent to /login, where signing in again ASKS first ("Come
+ *      back" / "Keep it deleted", owner decision 2026-12-06) and only
+ *      restores on an explicit "Come back", once a year (0028).
+ *      A closed account deciding on /login is NOT bounced to /chats
+ *      (that would sign it straight back out again) — it stays on
+ *      the login screen until it chooses. Costs one more DB query
+ *      per authenticated request to a protected route, plus one when
+ *      a signed-in user opens /login.
  */
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -110,9 +115,10 @@ export async function authMiddleware(request: NextRequest) {
   // (deletion_requested_at set) cannot use the app — not even on a
   // device that stayed signed in after the request. Sign out (same
   // cookie-carry pattern as T5) and send it to /login, where signing
-  // in again restores the account inside the 90 days (useAuth.signIn)
-  // or refuses it after the 90 days. Fail-open like T5: if the flag
-  // cannot be read (migration not run yet), the request is allowed.
+  // in again asks first ("Come back" / "Keep it deleted") and only
+  // restores on an explicit choice, once a year (0028) — or refuses
+  // it after the 90 days. Fail-open like T5: if the flag cannot be
+  // read (migration not run yet), the request is allowed.
   if (user && !isPublicRoute) {
     const { data: profileRow } = await supabase
       .from("profiles")
@@ -147,12 +153,28 @@ export async function authMiddleware(request: NextRequest) {
   // Redirect logged-in users away from auth pages — and from the
   // landing page — back into the app. A logged-in user never sees
   // the landing, the splash, or the login screen: straight to /chats.
+  // One exception (T13): a closed account deciding on /login stays
+  // there — bouncing it to /chats would sign it straight back out
+  // through the check above and lose the choice screen on refresh.
   if (
     user &&
     ["/", "/login", "/signup", "/verify-email", "/forgot-password", "/reset-password"].some(
       (p) => path === p
     )
   ) {
+    if (path === "/login") {
+      const { data: profileRow } = await supabase
+        .from("profiles")
+        .select("deletion_requested_at")
+        .eq("id", user.id)
+        .maybeSingle();
+      if (
+        (profileRow as { deletion_requested_at?: string | null } | null)
+          ?.deletion_requested_at
+      ) {
+        return response;
+      }
+    }
     return NextResponse.redirect(new URL("/chats", request.url));
   }
 
