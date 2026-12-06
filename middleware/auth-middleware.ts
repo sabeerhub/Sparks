@@ -29,6 +29,15 @@ import { hashRefreshToken } from "@/lib/session-token-hash";
 const PUBLIC_ROUTES = [
   "/",
   "/og-image", // v1.13.0: share-preview photo — crawlers (WhatsApp/X) fetch it logged-out
+  "/sparks-wordmark.png", // Email templates: wordmark header — mail clients fetch it logged-out
+  "/email-cartoon-shield.png", // Email templates: security-alert cartoon
+  "/email-cartoon-relieved.png", // Email templates: password-changed cartoon
+  "/email-cartoon-envelope.png", // Email templates: email-changed cartoon
+  "/email-cartoon-linked.png", // Email templates: identity-linked cartoon
+  "/email-cartoon-unlinked.png", // Email templates: identity-unlinked cartoon
+  "/email-cartoon-mfa-on.png", // Email templates: MFA-enrolled cartoon
+  "/email-cartoon-mfa-off.png", // Email templates: MFA-unenrolled cartoon
+  "/email-cartoon-phone.png", // Email templates: phone-changed cartoon
   "/api/cron/cleanup", // T10 (Wave F): Vercel Cron calls this logged-out;
   // the route itself enforces CRON_SECRET — this entry only stops
   // the login redirect from swallowing the cron call.
