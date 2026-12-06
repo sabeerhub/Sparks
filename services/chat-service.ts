@@ -477,31 +477,34 @@ export async function getSparkConnectionsCount(userId: string): Promise<number> 
 
 /** Marks every unread message from the other participant in a chat as read. */
 export async function markChatRead(chatId: string, userId: string) {
-  // T15 — BOUND: the old code selected EVERY message id in the chat,
-  // unbounded, and upserted a receipt for each. A very large chat
-  // turned an ordinary open into a heavy write. Only the most recent
-  // 200 messages from the other participant are marked read — chat
-  // history loads 50 at a time, so 200 covers the messages a user
-  // could plausibly have seen when opening a chat plus scrollback.
-  // Residual, recorded not hidden: messages older than that stay
-  // unread, so the unread badge can persist for a very old unread
-  // backlog. (Bound chosen: 200. Called on every chat open —
-  // app/(chat)/chats/[chatId]/page.tsx, chats/page.tsx, hidden/page.tsx,
-  // components/chat/DesktopSidebar.tsx.)
+  // Unread-badge fix (2026-12-06, migration 0029): the write now happens
+  // server-side in the mark_chat_read RPC. The old client-side version
+  // selected the other participant's message ids and upserted 'read'
+  // receipts from the browser — that upsert silently failed live (the
+  // reader ended up with ZERO 'read' receipts even after opening the
+  // chat twice and long-pressing "Mark as read", while the identical
+  // queries work through the REST API), so opening a chat cleared the
+  // badge only in the local store and a reload brought it straight back.
+  // The RPC is security definer: it checks membership itself and marks
+  // EVERY unread message from the other participant, with no 200 cap —
+  // the old cap meant a very old unread backlog could never clear its
+  // badge (recorded residual, now fixed by the RPC). userId is kept in
+  // the signature so the four call sites do not change; the RPC uses
+  // the caller's own identity (auth.uid()) server-side, so it is not
+  // needed here. Called on every chat open — app/(chat)/chats/[chatId]/
+  // page.tsx, chats/page.tsx, hidden/page.tsx,
+  // components/chat/DesktopSidebar.tsx.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data } = await (supabase.from("messages") as any)
-    .select("id")
-    .eq("chat_id", chatId)
-    .neq("sender_id", userId)
-    .order("created_at", { ascending: false })
-    .limit(200);
-
-  const messageIds = (data ?? []).map((m: { id: string }) => m.id);
-  if (!messageIds.length) return;
-
-  const rows = messageIds.map((id: string) => ({ message_id: id, user_id: userId, status: "read" as const }));
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  await (supabase.from("message_receipts") as any).upsert(rows, { onConflict: "message_id,user_id" });
+  const { error } = await (supabase as any).rpc("mark_chat_read", { p_chat_id: chatId });
+  if (error) {
+    // Do not fail silently: the old client-side version swallowed its
+    // error at every call site (.catch(() => {})), which is how the
+    // unread badge stayed broken live without anyone seeing why.
+    // eslint-disable-next-line no-console
+    console.error("markChatRead failed", chatId, error);
+    throw error;
+  }
+  void userId;
 }
 
 /** Returns the current user's private nickname for a contact, or null if unset. */
