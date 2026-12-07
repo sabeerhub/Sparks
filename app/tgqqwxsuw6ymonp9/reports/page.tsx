@@ -272,7 +272,7 @@ export default function ControlReportsPage() {
   const caseOpen = detail?.report.status === "open" || detail?.report.status === "investigating";
 
   return (
-    <div className="px-4 py-6 md:px-8 md:py-8 max-w-[960px]">
+    <div className="px-4 py-6 md:px-8 md:py-8 w-full">
       <h2 className="text-title font-bold" style={{ color: "var(--color-black)" }}>
         Reports
       </h2>
@@ -285,7 +285,7 @@ export default function ControlReportsPage() {
         <button
           type="button"
           onClick={() => setTab("reports")}
-          className="pressable px-5 py-2.5 rounded-full text-body font-semibold"
+          className="pressable px-5 py-2.5 min-h-[44px] rounded-full text-body font-semibold"
           style={{
             background: tab === "reports" ? "var(--color-blue)" : "var(--color-gray-2)",
             color: tab === "reports" ? "#fff" : "var(--color-black)",
@@ -296,7 +296,7 @@ export default function ControlReportsPage() {
         <button
           type="button"
           onClick={() => setTab("appeals")}
-          className="pressable px-5 py-2.5 rounded-full text-body font-semibold"
+          className="pressable px-5 py-2.5 min-h-[44px] rounded-full text-body font-semibold"
           style={{
             background: tab === "appeals" ? "var(--color-blue)" : "var(--color-gray-2)",
             color: tab === "appeals" ? "#fff" : "var(--color-black)",
@@ -310,7 +310,7 @@ export default function ControlReportsPage() {
         <>
           {/* Queue filters. */}
           <div className="flex flex-wrap gap-3 mt-5">
-            <label className="block">
+            <label className="block flex-1 min-w-[160px]">
               <span className="text-caption font-semibold" style={{ color: "var(--color-gray-1)" }}>Status</span>
               <select
                 value={statusFilter}
@@ -323,7 +323,7 @@ export default function ControlReportsPage() {
                 ))}
               </select>
             </label>
-            <label className="block">
+            <label className="block flex-1 min-w-[160px]">
               <span className="text-caption font-semibold" style={{ color: "var(--color-gray-1)" }}>Priority</span>
               <select
                 value={priorityFilter}
@@ -345,10 +345,10 @@ export default function ControlReportsPage() {
               <div className="w-6 h-6 rounded-full border-2 animate-spin" style={{ borderColor: "var(--color-gray-3)", borderTopColor: "var(--color-blue)" }} />
             </div>
           ) : reportsError ? (
-            <div className="rounded-[20px] px-5 py-6 mt-5" style={{ background: "#fff", border: "1px solid var(--color-gray-2)" }}>
+            <div className="glass-card rounded-[28px] px-5 py-6 mt-5">
               <p className="text-body font-semibold" style={{ color: "var(--color-red)" }}>Could not load reports</p>
               <p className="text-body mt-1" style={{ color: "var(--color-gray-1)" }}>{reportsError}</p>
-              <Button variant="secondary" size="sm" className="mt-4" onClick={() => loadReports(null, false)}>
+              <Button variant="secondary" size="md" className="mt-4" onClick={() => loadReports(null, false)}>
                 Try again
               </Button>
             </div>
@@ -358,12 +358,54 @@ export default function ControlReportsPage() {
               subtitle="Nothing in this queue. New reports from users appear here, highest priority first."
             />
           ) : (
-            <div className="rounded-[20px] mt-5 overflow-hidden" style={{ background: "#fff", border: "1px solid var(--color-gray-2)" }}>
+            <>
+            {/* Mobile: one card per report — no sideways scroll. Tapping
+                a card opens the same case view below as the table row. */}
+            <div className="md:hidden mt-5 space-y-2">
+              {reports.map((r) => (
+                <div
+                  key={r.id}
+                  onClick={() => openCase(r.id)}
+                  className="glass-card rounded-[28px] px-5 py-4 cursor-pointer"
+                  style={selectedReportId === r.id ? { border: "1px solid var(--color-blue)" } : undefined}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="text-body font-semibold break-words min-w-0" style={{ color: "var(--color-black)" }}>
+                      {r.category}
+                    </p>
+                    <span className="text-body font-semibold flex-shrink-0" style={{ color: PRIORITY_COLORS[r.priority] }}>
+                      {r.priority}
+                    </span>
+                  </div>
+                  <p className="text-caption mt-1 break-words" style={{ color: "var(--color-gray-1)" }}>
+                    Reported @{r.target_username ?? "deleted user"} · by @{r.reporter_username ?? "deleted user"} · {formatTime(r.created_at)}
+                  </p>
+                </div>
+              ))}
+              {reportsMore && (
+                <div className="pt-2">
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    loading={reportsLoadingMore}
+                    onClick={() => {
+                      const last = reports[reports.length - 1];
+                      if (last) loadReports(last.created_at, true);
+                    }}
+                  >
+                    Load more
+                  </Button>
+                </div>
+              )}
+            </div>
+            {/* Tablet + PC: real table in its own scroll container, first
+                column frozen so the category stays visible while scrolling. */}
+            <div className="hidden md:block glass-card rounded-[28px] mt-5 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b" style={{ borderColor: "var(--color-gray-2)" }}>
-                      <th className="text-caption font-semibold px-4 py-3" style={{ color: "var(--color-gray-1)" }}>Category</th>
+                      <th className="sticky left-0 text-caption font-semibold px-4 py-3" style={{ color: "var(--color-gray-1)", background: "rgba(255,255,255,0.85)", backdropFilter: "blur(20px)" }}>Category</th>
                       <th className="text-caption font-semibold px-4 py-3" style={{ color: "var(--color-gray-1)" }}>Priority</th>
                       <th className="text-caption font-semibold px-4 py-3" style={{ color: "var(--color-gray-1)" }}>Reported user</th>
                       <th className="text-caption font-semibold px-4 py-3" style={{ color: "var(--color-gray-1)" }}>Reporter</th>
@@ -375,19 +417,19 @@ export default function ControlReportsPage() {
                       <tr
                         key={r.id}
                         onClick={() => openCase(r.id)}
-                        className="border-b last:border-0 cursor-pointer active:bg-black/[0.03]"
+                        className="border-b last:border-0 cursor-pointer hover:bg-black/[0.03] active:bg-black/[0.03]"
                         style={{ borderColor: "var(--color-gray-2)", background: selectedReportId === r.id ? "rgba(0,122,255,0.06)" : undefined }}
                       >
-                        <td className="px-4 py-3 text-body font-medium" style={{ color: "var(--color-black)" }}>{r.category}</td>
+                        <td className="sticky left-0 px-4 py-3 text-body font-medium break-words" style={{ color: "var(--color-black)", background: "rgba(255,255,255,0.85)", backdropFilter: "blur(20px)" }}>{r.category}</td>
                         <td className="px-4 py-3">
                           <span className="text-body font-semibold" style={{ color: PRIORITY_COLORS[r.priority] }}>
                             {r.priority}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-body" style={{ color: "var(--color-black)" }}>
+                        <td className="px-4 py-3 text-body break-words" style={{ color: "var(--color-black)" }}>
                           @{r.target_username ?? "deleted user"}
                         </td>
-                        <td className="px-4 py-3 text-body" style={{ color: "var(--color-gray-1)" }}>
+                        <td className="px-4 py-3 text-body break-words" style={{ color: "var(--color-gray-1)" }}>
                           @{r.reporter_username ?? "deleted user"}
                         </td>
                         <td className="px-4 py-3 text-body whitespace-nowrap" style={{ color: "var(--color-gray-1)" }}>
@@ -402,7 +444,7 @@ export default function ControlReportsPage() {
                 <div className="px-4 py-3 border-t" style={{ borderColor: "var(--color-gray-2)" }}>
                   <Button
                     variant="secondary"
-                    size="sm"
+                    size="md"
                     loading={reportsLoadingMore}
                     onClick={() => {
                       const last = reports[reports.length - 1];
@@ -414,11 +456,12 @@ export default function ControlReportsPage() {
                 </div>
               )}
             </div>
+            </>
           )}
 
           {/* Case view. */}
           {selectedReportId && (
-            <div className="rounded-[20px] px-5 py-5 mt-5" style={{ background: "#fff", border: "1px solid var(--color-gray-2)" }}>
+            <div className="glass-card rounded-[28px] px-5 py-5 mt-5">
               {detailLoading ? (
                 <div className="flex justify-center py-10">
                   <div className="w-6 h-6 rounded-full border-2 animate-spin" style={{ borderColor: "var(--color-gray-3)", borderTopColor: "var(--color-blue)" }} />
@@ -427,7 +470,7 @@ export default function ControlReportsPage() {
                 <>
                   <p className="text-body font-semibold" style={{ color: "var(--color-red)" }}>Could not load this case</p>
                   <p className="text-body mt-1" style={{ color: "var(--color-gray-1)" }}>{detailError}</p>
-                  <Button variant="secondary" size="sm" className="mt-4" onClick={() => openCase(selectedReportId)}>
+                  <Button variant="secondary" size="md" className="mt-4" onClick={() => openCase(selectedReportId)}>
                     Try again
                   </Button>
                 </>
@@ -451,7 +494,7 @@ export default function ControlReportsPage() {
                     <button
                       type="button"
                       onClick={closeCase}
-                      className="text-body font-semibold flex-shrink-0"
+                      className="text-body font-semibold flex-shrink-0 min-h-[44px] px-3 py-2.5 -mr-3 -mt-2"
                       style={{ color: "var(--color-blue)" }}
                     >
                       Close
@@ -578,7 +621,7 @@ export default function ControlReportsPage() {
                               setPendingResolution(r);
                               setResolveError(null);
                             }}
-                            className="pressable px-4 py-2.5 rounded-full text-body font-semibold capitalize"
+                            className="pressable px-4 py-2.5 min-h-[44px] rounded-full text-body font-semibold capitalize"
                             style={{
                               background: pendingResolution === r ? "rgba(0,122,255,0.12)" : "var(--color-gray-2)",
                               border: pendingResolution === r ? "1px solid var(--color-blue)" : "1px solid transparent",
@@ -665,7 +708,7 @@ export default function ControlReportsPage() {
       {tab === "appeals" && (
         <>
           <div className="flex flex-wrap gap-3 mt-5">
-            <label className="block">
+            <label className="block flex-1 min-w-[160px]">
               <span className="text-caption font-semibold" style={{ color: "var(--color-gray-1)" }}>Status</span>
               <select
                 value={appealStatusFilter}
@@ -686,10 +729,10 @@ export default function ControlReportsPage() {
               <div className="w-6 h-6 rounded-full border-2 animate-spin" style={{ borderColor: "var(--color-gray-3)", borderTopColor: "var(--color-blue)" }} />
             </div>
           ) : appealsError ? (
-            <div className="rounded-[20px] px-5 py-6 mt-5" style={{ background: "#fff", border: "1px solid var(--color-gray-2)" }}>
+            <div className="glass-card rounded-[28px] px-5 py-6 mt-5">
               <p className="text-body font-semibold" style={{ color: "var(--color-red)" }}>Could not load appeals</p>
               <p className="text-body mt-1" style={{ color: "var(--color-gray-1)" }}>{appealsError}</p>
-              <Button variant="secondary" size="sm" className="mt-4" onClick={() => loadAppeals(null, false)}>
+              <Button variant="secondary" size="md" className="mt-4" onClick={() => loadAppeals(null, false)}>
                 Try again
               </Button>
             </div>
@@ -699,12 +742,63 @@ export default function ControlReportsPage() {
               subtitle="Appeals against suspensions, bans, verification declines, and report decisions appear here."
             />
           ) : (
-            <div className="rounded-[20px] mt-5 overflow-hidden" style={{ background: "#fff", border: "1px solid var(--color-gray-2)" }}>
+            <>
+            {/* Mobile: one card per appeal — no sideways scroll. */}
+            <div className="md:hidden mt-5 space-y-2">
+              {appeals.map((a) => (
+                <div
+                  key={a.id}
+                  onClick={() => {
+                    setSelectedAppeal(a);
+                    setDecideChoice(null);
+                    setDecideReason("");
+                    setDecidePassword("");
+                    setDecideError(null);
+                  }}
+                  className="glass-card rounded-[28px] px-5 py-4 cursor-pointer"
+                  style={selectedAppeal?.id === a.id ? { border: "1px solid var(--color-blue)" } : undefined}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <p className="text-body font-semibold break-words min-w-0" style={{ color: "var(--color-black)" }}>
+                      {a.appeal_type}
+                    </p>
+                    <span className="text-body flex-shrink-0" style={{ color: "var(--color-black)" }}>{a.status}</span>
+                  </div>
+                  <p className="text-caption mt-1 break-words" style={{ color: "var(--color-gray-1)" }}>
+                    From @{a.username ?? "deleted user"} ·{" "}
+                    {a.case?.kind === "report"
+                      ? `Report · ${a.case.category}${a.case.resolution ? ` · ${a.case.resolution}` : ""}`
+                      : a.case?.kind === "verification"
+                        ? `Verification · ${a.case.badge_id} · ${a.case.request_status}`
+                        : "—"}
+                    {" · "}{formatTime(a.created_at)}
+                  </p>
+                </div>
+              ))}
+              {appealsMore && (
+                <div className="pt-2">
+                  <Button
+                    variant="secondary"
+                    size="md"
+                    loading={appealsLoadingMore}
+                    onClick={() => {
+                      const last = appeals[appeals.length - 1];
+                      if (last) loadAppeals(last.created_at, true);
+                    }}
+                  >
+                    Load more
+                  </Button>
+                </div>
+              )}
+            </div>
+            {/* Tablet + PC: real table in its own scroll container, first
+                column frozen so the appeal type stays visible while scrolling. */}
+            <div className="hidden md:block glass-card rounded-[28px] mt-5 overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left border-collapse">
                   <thead>
                     <tr className="border-b" style={{ borderColor: "var(--color-gray-2)" }}>
-                      <th className="text-caption font-semibold px-4 py-3" style={{ color: "var(--color-gray-1)" }}>Type</th>
+                      <th className="sticky left-0 text-caption font-semibold px-4 py-3" style={{ color: "var(--color-gray-1)", background: "rgba(255,255,255,0.85)", backdropFilter: "blur(20px)" }}>Type</th>
                       <th className="text-caption font-semibold px-4 py-3" style={{ color: "var(--color-gray-1)" }}>From</th>
                       <th className="text-caption font-semibold px-4 py-3" style={{ color: "var(--color-gray-1)" }}>Linked case</th>
                       <th className="text-caption font-semibold px-4 py-3" style={{ color: "var(--color-gray-1)" }}>Status</th>
@@ -722,14 +816,14 @@ export default function ControlReportsPage() {
                           setDecidePassword("");
                           setDecideError(null);
                         }}
-                        className="border-b last:border-0 cursor-pointer active:bg-black/[0.03]"
+                        className="border-b last:border-0 cursor-pointer hover:bg-black/[0.03] active:bg-black/[0.03]"
                         style={{ borderColor: "var(--color-gray-2)", background: selectedAppeal?.id === a.id ? "rgba(0,122,255,0.06)" : undefined }}
                       >
-                        <td className="px-4 py-3 text-body font-medium" style={{ color: "var(--color-black)" }}>{a.appeal_type}</td>
-                        <td className="px-4 py-3 text-body" style={{ color: "var(--color-black)" }}>
+                        <td className="sticky left-0 px-4 py-3 text-body font-medium break-words" style={{ color: "var(--color-black)", background: "rgba(255,255,255,0.85)", backdropFilter: "blur(20px)" }}>{a.appeal_type}</td>
+                        <td className="px-4 py-3 text-body break-words" style={{ color: "var(--color-black)" }}>
                           @{a.username ?? "deleted user"}
                         </td>
-                        <td className="px-4 py-3 text-body" style={{ color: "var(--color-gray-1)" }}>
+                        <td className="px-4 py-3 text-body break-words" style={{ color: "var(--color-gray-1)" }}>
                           {a.case?.kind === "report"
                             ? `Report · ${a.case.category}${a.case.resolution ? ` · ${a.case.resolution}` : ""}`
                             : a.case?.kind === "verification"
@@ -749,7 +843,7 @@ export default function ControlReportsPage() {
                 <div className="px-4 py-3 border-t" style={{ borderColor: "var(--color-gray-2)" }}>
                   <Button
                     variant="secondary"
-                    size="sm"
+                    size="md"
                     loading={appealsLoadingMore}
                     onClick={() => {
                       const last = appeals[appeals.length - 1];
@@ -761,11 +855,12 @@ export default function ControlReportsPage() {
                 </div>
               )}
             </div>
+            </>
           )}
 
           {/* Appeal detail + decide. */}
           {selectedAppeal && (
-            <div className="rounded-[20px] px-5 py-5 mt-5" style={{ background: "#fff", border: "1px solid var(--color-gray-2)" }}>
+            <div className="glass-card rounded-[28px] px-5 py-5 mt-5">
               <div className="flex items-start justify-between gap-3">
                 <div>
                   <h3 className="text-body font-bold" style={{ color: "var(--color-black)" }}>
@@ -783,7 +878,7 @@ export default function ControlReportsPage() {
                 <button
                   type="button"
                   onClick={() => setSelectedAppeal(null)}
-                  className="text-body font-semibold flex-shrink-0"
+                  className="text-body font-semibold flex-shrink-0 min-h-[44px] px-3 py-2.5 -mr-3 -mt-2"
                   style={{ color: "var(--color-blue)" }}
                 >
                   Close
@@ -817,7 +912,7 @@ export default function ControlReportsPage() {
                           setDecideChoice(d);
                           setDecideError(null);
                         }}
-                        className="pressable px-5 py-2.5 rounded-full text-body font-semibold capitalize flex-1"
+                        className="pressable px-5 py-2.5 min-h-[44px] rounded-full text-body font-semibold capitalize flex-1"
                         style={{
                           background: decideChoice === d ? "rgba(0,122,255,0.12)" : "var(--color-gray-2)",
                           border: decideChoice === d ? "1px solid var(--color-blue)" : "1px solid transparent",

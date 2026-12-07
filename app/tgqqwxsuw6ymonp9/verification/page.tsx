@@ -67,6 +67,14 @@ function badgeLabel(badgeId: string): string {
   return badgeId;
 }
 
+/** One status colour everywhere in Control: green ok, amber waiting, red no, blue info. */
+const STATUS_COLORS: Record<string, string> = {
+  pending: "#FF9500",
+  more_evidence: "#007AFF",
+  approved: "#34C759",
+  declined: "#FF3B30",
+};
+
 function formatDate(iso: string | null): string {
   if (!iso) return "—";
   return new Date(iso).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" });
@@ -208,14 +216,14 @@ export default function ControlVerificationPage() {
           : "Revoke this badge?";
 
   return (
-    <div className="px-4 py-6 md:px-8 md:py-8 max-w-[960px]">
+    <div className="px-4 py-6 md:px-8 md:py-8 w-full">
       <h2 className="text-title font-bold" style={{ color: "var(--color-black)" }}>Verification</h2>
       <p className="text-body mt-1" style={{ color: "var(--color-gray-1)" }}>
         Review Blue Verified requests. Approval is always human-reviewed evidence — never payment, follower count, account age, or a profile photo alone.
       </p>
 
       {/* The business evidence list, shown on the queue too. */}
-      <div className="rounded-[24px] p-5 mt-4 border" style={{ borderColor: "var(--color-gray-2)" }}>
+      <div className="glass-card rounded-[28px] px-5 py-6 mt-4">
         <p className="text-body font-semibold" style={{ color: "var(--color-black)" }}>What counts as evidence (business requests)</p>
         <ul className="mt-2 space-y-1">
           {policy.evidenceList.map((item) => (
@@ -233,7 +241,7 @@ export default function ControlVerificationPage() {
           <button
             key={f.value || "all"}
             onClick={() => setFilter(f.value)}
-            className="pressable px-4 py-2 rounded-full text-caption font-semibold whitespace-nowrap flex-shrink-0"
+            className="pressable px-4 py-2.5 min-h-[44px] rounded-full text-caption font-semibold whitespace-nowrap flex-shrink-0"
             style={
               filter === f.value
                 ? { background: "rgba(0,122,255,0.12)", color: "var(--color-blue)" }
@@ -267,11 +275,66 @@ export default function ControlVerificationPage() {
         </div>
       ) : (
         <>
-          <div className="mt-4 overflow-x-auto rounded-[24px] border" style={{ borderColor: "var(--color-gray-2)" }}>
-            <table className="w-full text-left border-collapse min-w-[640px]">
+          {/* Mobile: one card per request — no sideways scroll. The
+              expanded review below each card is the same detail the
+              table shows on tablet/PC. */}
+          <div className="md:hidden mt-4 space-y-2">
+            {items.map((item) => {
+              const cardExpanded = expandedId === item.request_id;
+              return (
+                <div
+                  key={item.request_id}
+                  className="glass-card rounded-[28px] px-5 py-4"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-body font-semibold break-words" style={{ color: "var(--color-black)" }}>
+                        {item.full_name}
+                      </p>
+                      <p className="text-caption break-words" style={{ color: "#6E6E73" }}>
+                        @{item.username}
+                      </p>
+                    </div>
+                    <button
+                      onClick={() => void expand(item)}
+                      className="pressable px-4 py-2.5 min-h-[44px] rounded-full text-caption font-semibold flex-shrink-0"
+                      style={{ background: "rgba(0,122,255,0.12)", color: "var(--color-blue)" }}
+                    >
+                      {cardExpanded ? "Close" : "Review"}
+                    </button>
+                  </div>
+                  <p className="text-body mt-2" style={{ color: "var(--color-black)" }}>
+                    {badgeLabel(item.badge_id)} ·{" "}
+                    <span style={{ color: STATUS_COLORS[item.status] ?? "var(--color-black)" }}>
+                      {item.status}
+                    </span>
+                  </p>
+                  <p className="text-caption mt-1" style={{ color: "#6E6E73" }}>
+                    Requested {formatDate(item.created_at)} · Joined {formatDate(item.user_created_at)}
+                  </p>
+                  {cardExpanded && (
+                    <div className="mt-4 pt-4 border-t" style={{ borderColor: "var(--color-gray-2)" }}>
+                      <RequestDetail
+                        item={item}
+                        reports={reportsByUser[item.user_id]}
+                        reportsLoading={reportsLoading === item.user_id}
+                        evidenceBusy={evidenceBusy}
+                        onViewEvidence={(path) => void viewEvidence(path)}
+                        onConfirm={(action) => startConfirm(item, action)}
+                      />
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+          {/* Tablet + PC: real table in its own scroll container, first
+              column frozen so the requester stays visible while scrolling. */}
+          <div className="hidden md:block mt-4 overflow-x-auto rounded-[24px] border" style={{ borderColor: "var(--color-gray-2)" }}>
+            <table className="w-full text-left border-collapse">
               <thead>
                 <tr style={{ background: "var(--color-gray-3)" }}>
-                  <th className="px-4 py-3 text-caption font-semibold" style={{ color: "#6E6E73" }}>Requester</th>
+                  <th className="sticky left-0 px-4 py-3 text-caption font-semibold" style={{ color: "#6E6E73", background: "var(--color-gray-3)" }}>Requester</th>
                   <th className="px-4 py-3 text-caption font-semibold" style={{ color: "#6E6E73" }}>Account</th>
                   <th className="px-4 py-3 text-caption font-semibold" style={{ color: "#6E6E73" }}>Badge</th>
                   <th className="px-4 py-3 text-caption font-semibold" style={{ color: "#6E6E73" }}>Status</th>
@@ -314,8 +377,8 @@ export default function ControlVerificationPage() {
           until Phase 2 lands it. Every decision here also asks for the
           admin's password, and the RPC enforces a fresh sign-in. */}
       {confirm && (
-        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.4)" }}>
-          <div className="rounded-[28px] p-6 w-full max-w-[480px]" style={{ background: "var(--color-surface)" }}>
+        <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center p-4" style={{ background: "rgba(0,0,0,0.4)" }} onClick={() => setConfirm(null)}>
+          <div className="w-full max-w-[420px] rounded-[28px] px-5 py-6" style={{ background: "var(--color-white)" }} onClick={(event) => event.stopPropagation()}>
             <h3 className="text-title font-bold" style={{ color: "var(--color-black)" }}>{confirmTitle}</h3>
             <p className="text-body mt-1" style={{ color: "var(--color-gray-1)" }}>
               {confirm.action === "revoke"
@@ -400,20 +463,20 @@ function FragmentRow({
 }) {
   return (
     <>
-      <tr className="border-t" style={{ borderColor: "var(--color-gray-2)" }}>
-        <td className="px-4 py-3">
+      <tr className="border-t hover:bg-black/[0.03]" style={{ borderColor: "var(--color-gray-2)" }}>
+        <td className="sticky left-0 px-4 py-3" style={{ background: "var(--color-gray-2)" }}>
           <div className="text-body font-medium" style={{ color: "var(--color-black)" }}>{item.full_name}</div>
           <div className="text-caption" style={{ color: "#6E6E73" }}>@{item.username}</div>
         </td>
         <td className="px-4 py-3 text-body" style={{ color: "var(--color-black)" }}>{item.account_category === "business" ? "Business" : "Personal"}</td>
         <td className="px-4 py-3 text-body" style={{ color: "var(--color-black)" }}>{badgeLabel(item.badge_id)}</td>
-        <td className="px-4 py-3 text-body" style={{ color: "var(--color-black)" }}>{item.status}</td>
-        <td className="px-4 py-3 text-body" style={{ color: "var(--color-black)" }}>{formatDate(item.created_at)}</td>
-        <td className="px-4 py-3 text-body" style={{ color: "var(--color-black)" }}>{formatDate(item.user_created_at)}</td>
+        <td className="px-4 py-3 text-body font-semibold" style={{ color: STATUS_COLORS[item.status] ?? "var(--color-black)" }}>{item.status}</td>
+        <td className="px-4 py-3 text-body whitespace-nowrap" style={{ color: "var(--color-black)" }}>{formatDate(item.created_at)}</td>
+        <td className="px-4 py-3 text-body whitespace-nowrap" style={{ color: "var(--color-black)" }}>{formatDate(item.user_created_at)}</td>
         <td className="px-4 py-3 text-right">
           <button
             onClick={onExpand}
-            className="pressable px-3 py-2 rounded-full text-caption font-semibold"
+            className="pressable px-4 py-2.5 min-h-[44px] rounded-full text-caption font-semibold"
             style={{ background: "rgba(0,122,255,0.12)", color: "var(--color-blue)" }}
           >
             {expanded ? "Close" : "Review"}
@@ -423,119 +486,150 @@ function FragmentRow({
       {expanded && (
         <tr className="border-t" style={{ borderColor: "var(--color-gray-2)", background: "var(--color-gray-3)" }}>
           <td colSpan={7} className="px-4 py-4">
-            <p className="text-body font-semibold" style={{ color: "var(--color-black)" }}>
-              Account type: {item.account_category === "business" ? "Business" : "Personal"}
-            </p>
-            <p className="text-caption mt-1" style={{ color: "#6E6E73" }}>
-              {item.account_category === "business"
-                ? "Business request — check the CAC certificate or RC number document below."
-                : "Personal account — requests are business-only, so this row should not exist; check it before deciding."}
-            </p>
-            <p className="text-caption mt-2" style={{ color: "#6E6E73" }}>
-              Joined {formatDate(item.user_created_at)} — shown for context only. Account age is never proof.
-            </p>
-            {item.evidence_note && (
-              <p className="text-body mt-3" style={{ color: "var(--color-black)" }}>
-                <span className="font-semibold">Note: </span>{item.evidence_note}
-              </p>
-            )}
-            <p className="text-body font-semibold mt-4" style={{ color: "var(--color-black)" }}>Evidence</p>
-            {item.evidence_paths.length === 0 ? (
-              <p className="text-body mt-1" style={{ color: "#6E6E73" }}>No files attached — the note above is all there is.</p>
-            ) : (
-              <ul className="mt-2 space-y-2">
-                {item.evidence_paths.map((path) => (
-                  <li key={path} className="flex items-center gap-3 flex-wrap">
-                    <span className="text-caption break-all" style={{ color: "var(--color-black)" }}>{path}</span>
-                    <button
-                      onClick={() => onViewEvidence(path)}
-                      disabled={evidenceBusy === path}
-                      className="pressable px-3 py-1.5 rounded-full text-caption font-semibold disabled:opacity-50"
-                      style={{ background: "rgba(0,122,255,0.12)", color: "var(--color-blue)" }}
-                    >
-                      {evidenceBusy === path ? "Opening…" : "View (5 min link)"}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="text-body font-semibold mt-4" style={{ color: "var(--color-black)" }}>Prior decisions</p>
-            {item.prior_decisions.length === 0 ? (
-              <p className="text-body mt-1" style={{ color: "#6E6E73" }}>None — this is the first request from this user.</p>
-            ) : (
-              <ul className="mt-2 space-y-1">
-                {item.prior_decisions.map((d) => (
-                  <li key={d.id} className="text-body" style={{ color: "var(--color-black)" }}>
-                    {badgeLabel(d.badge_id)} — {d.status}
-                    {d.decided_at ? `, ${formatDate(d.decided_at)}` : ""}
-                    {d.decision_reason ? ` — ${d.decision_reason}` : ""}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="text-body font-semibold mt-4" style={{ color: "var(--color-black)" }}>Reports against this user</p>
-            {reportsLoading ? (
-              <p className="text-body mt-1" style={{ color: "#6E6E73" }}>Loading reports…</p>
-            ) : reports == null ? (
-              <p className="text-body mt-1" style={{ color: "#6E6E73" }}>
-                Reports are not available yet — they arrive with Phase 4. Decide on the evidence here, not on report counts.
-              </p>
-            ) : reports.length === 0 ? (
-              <p className="text-body mt-1" style={{ color: "#6E6E73" }}>No reports against this user.</p>
-            ) : (
-              <ul className="mt-2 space-y-1">
-                {reports.map((r) => (
-                  <li key={r.id} className="text-body" style={{ color: "var(--color-black)" }}>
-                    {r.category} — {r.status}, {formatDate(r.created_at)}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {(item.status === "declined" || item.status === "approved") && (
-              <p className="text-caption mt-4" style={{ color: "#6E6E73" }}>
-                Decided {formatDate(item.decided_at)}
-                {item.decision_reason ? ` — ${item.decision_reason}` : ""}
-              </p>
-            )}
-            <div className="flex gap-2 mt-4 flex-wrap">
-              {(item.status === "pending" || item.status === "more_evidence") && (
-                <>
-                  <button
-                    onClick={() => onConfirm("approved")}
-                    className="pressable px-4 py-2.5 rounded-full text-body font-semibold text-white"
-                    style={{ background: "#34C759" }}
-                  >
-                    Approve
-                  </button>
-                  <button
-                    onClick={() => onConfirm("declined")}
-                    className="pressable px-4 py-2.5 rounded-full text-body font-semibold text-white"
-                    style={{ background: "#FF3B30" }}
-                  >
-                    Decline
-                  </button>
-                  <button
-                    onClick={() => onConfirm("more_evidence")}
-                    className="pressable px-4 py-2.5 rounded-full text-body font-semibold"
-                    style={{ background: "var(--color-gray-3)", color: "var(--color-black)" }}
-                  >
-                    Ask for more evidence
-                  </button>
-                </>
-              )}
-              {item.status === "approved" && (
-                <button
-                  onClick={() => onConfirm("revoke")}
-                  className="pressable px-4 py-2.5 rounded-full text-body font-semibold text-white"
-                  style={{ background: "#FF3B30" }}
-                >
-                  Revoke badge
-                </button>
-              )}
-            </div>
+            <RequestDetail
+              item={item}
+              reports={reports}
+              reportsLoading={reportsLoading}
+              evidenceBusy={evidenceBusy}
+              onViewEvidence={onViewEvidence}
+              onConfirm={onConfirm}
+            />
           </td>
         </tr>
       )}
+    </>
+  );
+}
+
+/** The expanded review: evidence, prior decisions, reports, actions.
+    Shared by the table row and the mobile card — one copy, same flow. */
+function RequestDetail({
+  item,
+  reports,
+  reportsLoading,
+  evidenceBusy,
+  onViewEvidence,
+  onConfirm,
+}: {
+  item: AdminVerificationQueueItem;
+  reports: UserReportSummary[] | null | undefined;
+  reportsLoading: boolean;
+  evidenceBusy: string | null;
+  onViewEvidence: (path: string) => void;
+  onConfirm: (action: ConfirmAction) => void;
+}) {
+  return (
+    <>
+      <p className="text-body font-semibold" style={{ color: "var(--color-black)" }}>
+        Account type: {item.account_category === "business" ? "Business" : "Personal"}
+      </p>
+      <p className="text-caption mt-1" style={{ color: "#6E6E73" }}>
+        {item.account_category === "business"
+          ? "Business request — check the CAC certificate or RC number document below."
+          : "Personal account — requests are business-only, so this row should not exist; check it before deciding."}
+      </p>
+      <p className="text-caption mt-2" style={{ color: "#6E6E73" }}>
+        Joined {formatDate(item.user_created_at)} — shown for context only. Account age is never proof.
+      </p>
+      {item.evidence_note && (
+        <p className="text-body mt-3 break-words" style={{ color: "var(--color-black)" }}>
+          <span className="font-semibold">Note: </span>{item.evidence_note}
+        </p>
+      )}
+      <p className="text-body font-semibold mt-4" style={{ color: "var(--color-black)" }}>Evidence</p>
+      {item.evidence_paths.length === 0 ? (
+        <p className="text-body mt-1" style={{ color: "#6E6E73" }}>No files attached — the note above is all there is.</p>
+      ) : (
+        <ul className="mt-2 space-y-2">
+          {item.evidence_paths.map((path) => (
+            <li key={path} className="flex items-center gap-3 flex-wrap">
+              <span className="text-caption break-all min-w-0" style={{ color: "var(--color-black)" }}>{path}</span>
+              <button
+                onClick={() => onViewEvidence(path)}
+                disabled={evidenceBusy === path}
+                className="pressable px-4 py-2.5 min-h-[44px] rounded-full text-caption font-semibold disabled:opacity-50"
+                style={{ background: "rgba(0,122,255,0.12)", color: "var(--color-blue)" }}
+              >
+                {evidenceBusy === path ? "Opening…" : "View (5 min link)"}
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-body font-semibold mt-4" style={{ color: "var(--color-black)" }}>Prior decisions</p>
+      {item.prior_decisions.length === 0 ? (
+        <p className="text-body mt-1" style={{ color: "#6E6E73" }}>None — this is the first request from this user.</p>
+      ) : (
+        <ul className="mt-2 space-y-1">
+          {item.prior_decisions.map((d) => (
+            <li key={d.id} className="text-body break-words" style={{ color: "var(--color-black)" }}>
+              {badgeLabel(d.badge_id)} — {d.status}
+              {d.decided_at ? `, ${formatDate(d.decided_at)}` : ""}
+              {d.decision_reason ? ` — ${d.decision_reason}` : ""}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="text-body font-semibold mt-4" style={{ color: "var(--color-black)" }}>Reports against this user</p>
+      {reportsLoading ? (
+        <p className="text-body mt-1" style={{ color: "#6E6E73" }}>Loading reports…</p>
+      ) : reports == null ? (
+        <p className="text-body mt-1" style={{ color: "#6E6E73" }}>
+          Reports are not available yet — they arrive with Phase 4. Decide on the evidence here, not on report counts.
+        </p>
+      ) : reports.length === 0 ? (
+        <p className="text-body mt-1" style={{ color: "#6E6E73" }}>No reports against this user.</p>
+      ) : (
+        <ul className="mt-2 space-y-1">
+          {reports.map((r) => (
+            <li key={r.id} className="text-body" style={{ color: "var(--color-black)" }}>
+              {r.category} — {r.status}, {formatDate(r.created_at)}
+            </li>
+          ))}
+        </ul>
+      )}
+      {(item.status === "declined" || item.status === "approved") && (
+        <p className="text-caption mt-4" style={{ color: "#6E6E73" }}>
+          Decided {formatDate(item.decided_at)}
+          {item.decision_reason ? ` — ${item.decision_reason}` : ""}
+        </p>
+      )}
+      <div className="flex gap-2 mt-4 flex-wrap">
+        {(item.status === "pending" || item.status === "more_evidence") && (
+          <>
+            <button
+              onClick={() => onConfirm("approved")}
+              className="pressable px-4 py-2.5 min-h-[44px] rounded-full text-body font-semibold text-white"
+              style={{ background: "#34C759" }}
+            >
+              Approve
+            </button>
+            <button
+              onClick={() => onConfirm("declined")}
+              className="pressable px-4 py-2.5 min-h-[44px] rounded-full text-body font-semibold text-white"
+              style={{ background: "#FF3B30" }}
+            >
+              Decline
+            </button>
+            <button
+              onClick={() => onConfirm("more_evidence")}
+              className="pressable px-4 py-2.5 min-h-[44px] rounded-full text-body font-semibold"
+              style={{ background: "var(--color-gray-3)", color: "var(--color-black)" }}
+            >
+              Ask for more evidence
+            </button>
+          </>
+        )}
+        {item.status === "approved" && (
+          <button
+            onClick={() => onConfirm("revoke")}
+            className="pressable px-4 py-2.5 min-h-[44px] rounded-full text-body font-semibold text-white"
+            style={{ background: "#FF3B30" }}
+          >
+            Revoke badge
+          </button>
+        )}
+      </div>
     </>
   );
 }

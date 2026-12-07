@@ -109,7 +109,7 @@ export function ControlNav({ counts }: { counts?: ControlNavCounts }) {
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className="pressable flex items-center gap-3 px-3 py-2.5 rounded-2xl text-body font-medium"
+                className="pressable flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-2xl text-body font-medium"
                 style={linkStyle(active)}
               >
                 <Icon
@@ -126,7 +126,7 @@ export function ControlNav({ counts }: { counts?: ControlNavCounts }) {
 
         <Link
           href="/chats"
-          className="pressable flex items-center gap-3 px-3 py-2.5 rounded-2xl text-body font-medium mt-4"
+          className="pressable flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-2xl text-body font-medium mt-4"
           style={{ color: "var(--color-black)" }}
         >
           <MessageCircle size={19} color="var(--color-gray-1)" strokeWidth={1.8} />
@@ -143,7 +143,7 @@ export function ControlNav({ counts }: { counts?: ControlNavCounts }) {
           </h1>
           <Link
             href="/chats"
-            className="ml-auto text-caption font-semibold"
+            className="ml-auto text-caption font-semibold px-3 min-h-[44px] flex items-center"
             style={{ color: "var(--color-blue)" }}
           >
             Back to Chats
@@ -158,7 +158,7 @@ export function ControlNav({ counts }: { counts?: ControlNavCounts }) {
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className="pressable px-3 py-2 rounded-full text-caption font-semibold whitespace-nowrap flex-shrink-0 flex items-center gap-1.5"
+                className="pressable px-4 min-h-[44px] py-2.5 rounded-full text-caption font-semibold whitespace-nowrap flex-shrink-0 flex items-center gap-1.5"
                 style={
                   active
                     ? { background: "rgba(0,122,255,0.12)", color: "var(--color-blue)" }

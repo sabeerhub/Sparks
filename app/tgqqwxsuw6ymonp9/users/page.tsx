@@ -109,7 +109,7 @@ export default function ControlUsersPage() {
   };
 
   return (
-    <div className="px-4 py-6 md:px-8 md:py-8 max-w-[960px]">
+    <div className="px-4 py-6 md:px-8 md:py-8 w-full">
       <h2 className="text-title font-bold" style={{ color: "var(--color-black)" }}>
         Users
       </h2>
@@ -125,7 +125,7 @@ export default function ControlUsersPage() {
         }}
       >
         <FilterBar>
-          <div className="flex-1 min-w-[200px]">
+          <div className="w-full sm:flex-1 sm:min-w-[200px]">
             <Input
               value={query}
               onChange={(event) => setQuery(event.target.value)}
@@ -136,7 +136,7 @@ export default function ControlUsersPage() {
           <select
             value={status}
             onChange={(event) => setStatus(event.target.value as StatusFilter)}
-            className="glass-input px-4 py-4 rounded-full outline-none text-body"
+            className="glass-input px-4 py-4 rounded-full outline-none text-body w-full sm:w-auto"
             style={{ color: "var(--color-black)" }}
             aria-label="Filter by account status"
           >
@@ -161,7 +161,7 @@ export default function ControlUsersPage() {
         </p>
         <div className="mt-3">
           <FilterBar>
-            <div className="flex-1 min-w-[200px]">
+            <div className="w-full sm:flex-1 sm:min-w-[200px]">
               <Input
                 value={emailQuery}
                 onChange={(event) => setEmailQuery(event.target.value)}
@@ -208,9 +208,19 @@ export default function ControlUsersPage() {
       </div>
 
       {loading ? (
-        <p className="text-body mt-6" style={{ color: "var(--color-gray-1)" }}>
-          Loading users…
-        </p>
+        <div className="glass-card rounded-[28px] px-5 py-6 mt-4" aria-label="Loading users">
+          <div className="space-y-3 animate-pulse" aria-hidden="true">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="flex items-center gap-3">
+                <div className="h-10 w-10 rounded-full flex-shrink-0" style={{ background: "var(--color-gray-3)" }} />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3 rounded-full w-1/2" style={{ background: "var(--color-gray-3)" }} />
+                  <div className="h-3 rounded-full w-1/3" style={{ background: "var(--color-gray-3)" }} />
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
       ) : error ? (
         <div className="glass-card rounded-[28px] px-5 py-6 mt-4">
           <p className="text-body font-medium" style={{ color: "var(--color-red)" }}>

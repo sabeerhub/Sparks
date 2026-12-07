@@ -306,7 +306,7 @@ export default function ControlSettingsPage() {
   const legalHoldOn = settings.legal_hold === true;
 
   return (
-    <div className="px-4 py-6 md:px-8 md:py-8 max-w-[760px]">
+    <div className="px-4 py-6 md:px-8 md:py-8 max-w-[760px] mx-auto">
       <h2 className="text-title font-bold" style={{ color: "var(--color-black)" }}>
         Settings
       </h2>
@@ -717,13 +717,13 @@ export default function ControlSettingsPage() {
                       className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3"
                       style={{ background: "var(--color-gray-2)" }}
                     >
-                      <span className="text-body min-w-0" style={{ color: "var(--color-black)" }}>
+                      <span className="text-body min-w-0 break-words" style={{ color: "var(--color-black)" }}>
                         <span className="font-medium">{hold.table_name}</span>{" "}
                         <span style={{ color: "var(--color-gray-1)" }}>{shortId(hold.row_id)} — {hold.reason}</span>
                       </span>
                       <button
                         onClick={() => handleReleaseHold(hold.id)}
-                        className="pressable px-4 py-2 rounded-full text-caption font-semibold flex-shrink-0"
+                        className="pressable px-4 py-2.5 min-h-[44px] rounded-full text-caption font-semibold flex-shrink-0"
                         style={{ background: "var(--color-blue)", color: "#fff" }}
                       >
                         Release
@@ -757,7 +757,7 @@ export default function ControlSettingsPage() {
                       className="flex items-center justify-between gap-3 rounded-2xl px-4 py-3"
                       style={{ background: "var(--color-gray-2)" }}
                     >
-                      <span className="text-body min-w-0" style={{ color: "var(--color-black)" }}>
+                      <span className="text-body min-w-0 break-words" style={{ color: "var(--color-black)" }}>
                         <span className="font-medium">{shortId(admin.user_id)}</span>{" "}
                         <span style={{ color: "var(--color-gray-1)" }}>
                           {admin.role} — since {new Date(admin.granted_at).toLocaleDateString("en-US", { year: "numeric", month: "short", day: "numeric" })}
@@ -767,7 +767,7 @@ export default function ControlSettingsPage() {
                       <button
                         onClick={() => handleRevokeRole(admin.user_id)}
                         disabled={isSelf}
-                        className="pressable px-4 py-2 rounded-full text-caption font-semibold flex-shrink-0 disabled:opacity-50"
+                        className="pressable px-4 py-2.5 min-h-[44px] rounded-full text-caption font-semibold flex-shrink-0 disabled:opacity-50"
                         style={{ background: "#FF3B30", color: "#fff" }}
                       >
                         Revoke

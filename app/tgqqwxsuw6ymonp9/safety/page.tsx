@@ -200,7 +200,7 @@ export default function ControlSafetyPage() {
   };
 
   return (
-    <div className="px-4 py-6 md:px-8 md:py-8 max-w-[960px]">
+    <div className="px-4 py-6 md:px-8 md:py-8 w-full">
       <h2 className="text-title font-bold" style={{ color: "var(--color-black)" }}>
         Safety
       </h2>
@@ -209,8 +209,8 @@ export default function ControlSafetyPage() {
       </p>
 
       {/* Counts at the top. */}
-      <div className="grid grid-cols-3 gap-3 mt-5">
-        <div className="rounded-[20px] px-4 py-4" style={{ background: "#fff", border: "1px solid var(--color-gray-2)" }}>
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mt-5">
+        <div className="glass-card rounded-[28px] px-5 py-4">
           <p className="text-caption font-semibold" style={{ color: "var(--color-gray-1)" }}>Events today</p>
           {countsLoading ? (
             <p className="text-title font-bold mt-1" style={{ color: "var(--color-gray-1)" }}>…</p>
@@ -222,7 +222,7 @@ export default function ControlSafetyPage() {
             </p>
           )}
         </div>
-        <div className="rounded-[20px] px-4 py-4" style={{ background: "#fff", border: "1px solid var(--color-gray-2)" }}>
+        <div className="glass-card rounded-[28px] px-5 py-4">
           <p className="text-caption font-semibold" style={{ color: "var(--color-gray-1)" }}>Open critical</p>
           {countsLoading ? (
             <p className="text-title font-bold mt-1" style={{ color: "var(--color-gray-1)" }}>…</p>
@@ -234,7 +234,7 @@ export default function ControlSafetyPage() {
             </p>
           )}
         </div>
-        <div className="rounded-[20px] px-4 py-4" style={{ background: "#fff", border: "1px solid var(--color-gray-2)" }}>
+        <div className="glass-card rounded-[28px] px-5 py-4 col-span-2 sm:col-span-1">
           <p className="text-caption font-semibold" style={{ color: "var(--color-gray-1)" }}>Top types (30 days)</p>
           {countsLoading ? (
             <p className="text-body mt-1" style={{ color: "var(--color-gray-1)" }}>Loading…</p>
@@ -255,8 +255,8 @@ export default function ControlSafetyPage() {
       </div>
 
       {/* Filters. */}
-      <div className="rounded-[20px] px-4 py-4 mt-5" style={{ background: "#fff", border: "1px solid var(--color-gray-2)" }}>
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
+      <div className="glass-card rounded-[28px] px-5 py-4 mt-5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
           <label className="block">
             <span className="text-caption font-semibold" style={{ color: "var(--color-gray-1)" }}>Type</span>
             <select
@@ -327,10 +327,10 @@ export default function ControlSafetyPage() {
           </label>
         </div>
         <div className="flex gap-2 mt-4">
-          <Button variant="primary" size="sm" onClick={applyFilters}>
+          <Button variant="primary" size="md" onClick={applyFilters}>
             Apply filters
           </Button>
-          <Button variant="secondary" size="sm" onClick={clearFilters}>
+          <Button variant="secondary" size="md" onClick={clearFilters}>
             Clear
           </Button>
         </div>
@@ -342,10 +342,10 @@ export default function ControlSafetyPage() {
           <div className="w-6 h-6 rounded-full border-2 animate-spin" style={{ borderColor: "var(--color-gray-3)", borderTopColor: "var(--color-blue)" }} />
         </div>
       ) : listError ? (
-        <div className="rounded-[20px] px-5 py-6 mt-5" style={{ background: "#fff", border: "1px solid var(--color-gray-2)" }}>
+        <div className="glass-card rounded-[28px] px-5 py-6 mt-5">
           <p className="text-body font-semibold" style={{ color: "var(--color-red)" }}>Could not load events</p>
           <p className="text-body mt-1" style={{ color: "var(--color-gray-1)" }}>{listError}</p>
-          <Button variant="secondary" size="sm" className="mt-4" onClick={() => loadEvents(null, false)}>
+          <Button variant="secondary" size="md" className="mt-4" onClick={() => loadEvents(null, false)}>
             Try again
           </Button>
         </div>
@@ -355,12 +355,62 @@ export default function ControlSafetyPage() {
           subtitle="Nothing matches these filters. Security events appear here as they are logged."
         />
       ) : (
-        <div className="rounded-[20px] mt-5 overflow-hidden" style={{ background: "#fff", border: "1px solid var(--color-gray-2)" }}>
+        <>
+        {/* Mobile: one card per event — no sideways scroll. Tapping a
+            card opens the same triage panel below as the table row. */}
+        <div className="md:hidden mt-5 space-y-2">
+          {events.map((e) => (
+            <div
+              key={e.id}
+              onClick={() => openTriage(e)}
+              className="glass-card rounded-[28px] px-5 py-4 cursor-pointer"
+              style={selected?.id === e.id ? { border: "1px solid var(--color-blue)" } : undefined}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <p className="text-body font-semibold break-words min-w-0" style={{ color: "var(--color-black)" }}>
+                  {e.event_type}
+                </p>
+                <span className="text-body font-semibold flex-shrink-0" style={{ color: SEVERITY_COLORS[e.severity] }}>
+                  {e.severity}
+                </span>
+              </div>
+              {e.details && Object.keys(e.details).length > 0 && (
+                <p className="text-caption truncate mt-1" style={{ color: "var(--color-gray-1)" }}>
+                  {JSON.stringify(e.details)}
+                </p>
+              )}
+              <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>
+                {e.status} · {formatTime(e.created_at)} UTC
+              </p>
+              <p className="text-body mt-1 break-words" style={{ color: "var(--color-gray-1)" }}>
+                {e.action_taken ?? "No action taken yet."}
+              </p>
+            </div>
+          ))}
+          {hasMore && (
+            <div className="pt-2">
+              <Button
+                variant="secondary"
+                size="md"
+                loading={loadingMore}
+                onClick={() => {
+                  const last = events[events.length - 1];
+                  if (last) loadEvents(last.created_at, true);
+                }}
+              >
+                Load more
+              </Button>
+            </div>
+          )}
+        </div>
+        {/* Tablet + PC: real table in its own scroll container, first
+            column frozen so the event type stays visible while scrolling. */}
+        <div className="hidden md:block glass-card rounded-[28px] mt-5 overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
                 <tr className="border-b" style={{ borderColor: "var(--color-gray-2)" }}>
-                  <th className="text-caption font-semibold px-4 py-3" style={{ color: "var(--color-gray-1)" }}>Type</th>
+                  <th className="sticky left-0 text-caption font-semibold px-4 py-3" style={{ color: "var(--color-gray-1)", background: "rgba(255,255,255,0.85)", backdropFilter: "blur(20px)" }}>Type</th>
                   <th className="text-caption font-semibold px-4 py-3" style={{ color: "var(--color-gray-1)" }}>Severity</th>
                   <th className="text-caption font-semibold px-4 py-3" style={{ color: "var(--color-gray-1)" }}>Status</th>
                   <th className="text-caption font-semibold px-4 py-3" style={{ color: "var(--color-gray-1)" }}>When (UTC)</th>
@@ -372,10 +422,10 @@ export default function ControlSafetyPage() {
                   <tr
                     key={e.id}
                     onClick={() => openTriage(e)}
-                    className="border-b last:border-0 cursor-pointer active:bg-black/[0.03]"
+                    className="border-b last:border-0 cursor-pointer hover:bg-black/[0.03] active:bg-black/[0.03]"
                     style={{ borderColor: "var(--color-gray-2)", background: selected?.id === e.id ? "rgba(0,122,255,0.06)" : undefined }}
                   >
-                    <td className="px-4 py-3 text-body font-medium" style={{ color: "var(--color-black)" }}>
+                    <td className="sticky left-0 px-4 py-3 text-body font-medium break-words" style={{ color: "var(--color-black)", background: "rgba(255,255,255,0.85)", backdropFilter: "blur(20px)" }}>
                       {e.event_type}
                       {e.details && Object.keys(e.details).length > 0 && (
                         <span className="block text-caption truncate max-w-[220px]" style={{ color: "var(--color-gray-1)" }}>
@@ -392,7 +442,7 @@ export default function ControlSafetyPage() {
                     <td className="px-4 py-3 text-body whitespace-nowrap" style={{ color: "var(--color-gray-1)" }}>
                       {formatTime(e.created_at)}
                     </td>
-                    <td className="px-4 py-3 text-body" style={{ color: "var(--color-gray-1)" }}>
+                    <td className="px-4 py-3 text-body break-words" style={{ color: "var(--color-gray-1)" }}>
                       {e.action_taken ?? "—"}
                     </td>
                   </tr>
@@ -404,7 +454,7 @@ export default function ControlSafetyPage() {
             <div className="px-4 py-3 border-t" style={{ borderColor: "var(--color-gray-2)" }}>
               <Button
                 variant="secondary"
-                size="sm"
+                size="md"
                 loading={loadingMore}
                 onClick={() => {
                   const last = events[events.length - 1];
@@ -416,11 +466,12 @@ export default function ControlSafetyPage() {
             </div>
           )}
         </div>
+        </>
       )}
 
       {/* Triage panel. */}
       {selected && (
-        <div className="rounded-[20px] px-5 py-5 mt-5" style={{ background: "#fff", border: "1px solid var(--color-gray-2)" }}>
+        <div className="glass-card rounded-[28px] px-5 py-5 mt-5">
           <h3 className="text-body font-bold" style={{ color: "var(--color-black)" }}>
             Triage: {selected.event_type}
           </h3>
@@ -438,7 +489,7 @@ export default function ControlSafetyPage() {
                 key={s}
                 type="button"
                 onClick={() => setTriageStatus(s)}
-                className="pressable px-4 py-2.5 rounded-full text-body font-medium"
+                className="pressable px-4 py-2.5 min-h-[44px] rounded-full text-body font-medium"
                 style={{
                   background: triageStatus === s ? "rgba(0,122,255,0.12)" : "var(--color-gray-2)",
                   border: triageStatus === s ? "1px solid var(--color-blue)" : "1px solid transparent",

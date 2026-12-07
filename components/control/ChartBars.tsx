@@ -8,6 +8,11 @@
  * No chart library (the plan forbids adding one): bars are drawn
  * with plain SVG from the server-returned daily counts. An empty or
  * all-zero series shows "No data yet." instead of flat bars.
+ *
+ * Mobile: the chart keeps a minimum width (560px) inside its own
+ * sideways scroll container, so the bars and labels stay at readable
+ * size on a 390px phone instead of shrinking to ~9px bars with ~6px
+ * labels. On tablet/PC it fills the card as before.
  */
 export function ChartBars({ data }: { data: { label: string; value: number }[] }) {
   const max = data.reduce((highest, point) => Math.max(highest, point.value), 0);
@@ -29,12 +34,13 @@ export function ChartBars({ data }: { data: { label: string; value: number }[] }
   const barWidth = Math.max(2, (width - gap * (data.length - 1)) / data.length);
 
   return (
-    <svg
-      viewBox={`0 0 ${width} ${height}`}
-      className="w-full"
-      role="img"
-      aria-label="Bar chart"
-    >
+    <div className="overflow-x-auto">
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        className="w-full min-w-[560px] h-auto"
+        role="img"
+        aria-label="Bar chart"
+      >
       {data.map((point, index) => {
         const barHeight = Math.max(2, (point.value / max) * chartHeight);
         const x = index * (barWidth + gap);
@@ -53,7 +59,7 @@ export function ChartBars({ data }: { data: { label: string; value: number }[] }
               x={x + barWidth / 2}
               y={y - 6}
               textAnchor="middle"
-              fontSize={11}
+              fontSize={12}
               fill="var(--color-gray-1)"
             >
               {point.value}
@@ -63,7 +69,7 @@ export function ChartBars({ data }: { data: { label: string; value: number }[] }
                 x={x + barWidth / 2}
                 y={height - 6}
                 textAnchor="middle"
-                fontSize={11}
+                fontSize={12}
                 fill="var(--color-gray-1)"
               >
                 {point.label}
@@ -73,5 +79,9 @@ export function ChartBars({ data }: { data: { label: string; value: number }[] }
         );
       })}
     </svg>
+    <p className="text-caption mt-2 md:hidden" style={{ color: "var(--color-gray-1)" }}>
+      Swipe sideways to see all 30 days.
+    </p>
+    </div>
   );
 }

@@ -183,7 +183,7 @@ export default function ControlMfaPage() {
               </Button>
               <button
                 type="button"
-                className="pressable w-full text-center text-body font-semibold py-2"
+                className="pressable w-full text-center text-body font-semibold py-3 min-h-[44px]"
                 style={{ color: "var(--color-blue)" }}
                 onClick={() => {
                   setMode(mode === "totp" ? "recovery" : "totp");

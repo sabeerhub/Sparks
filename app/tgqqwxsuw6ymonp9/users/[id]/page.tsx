@@ -254,11 +254,19 @@ export default function ControlUserDetailPage({ params }: { params: { id: string
   };
 
   return (
-    <div className="px-4 py-6 md:px-8 md:py-8 max-w-[960px]">
+    <div className="px-4 py-6 md:px-8 md:py-8 w-full">
       {loading ? (
-        <p className="text-body mt-6" style={{ color: "var(--color-gray-1)" }}>
-          Loading user…
-        </p>
+        <div className="mt-6" aria-label="Loading user">
+          <div className="flex items-center gap-4 animate-pulse" aria-hidden="true">
+            <div className="w-16 h-16 rounded-full flex-shrink-0" style={{ background: "var(--color-gray-3)" }} />
+            <div className="flex-1 space-y-2">
+              <div className="h-5 rounded-full w-1/2" style={{ background: "var(--color-gray-3)" }} />
+              <div className="h-3 rounded-full w-1/3" style={{ background: "var(--color-gray-3)" }} />
+            </div>
+          </div>
+          <div className="glass-card rounded-[28px] px-5 py-6 mt-6 h-[140px] animate-pulse" aria-hidden="true" />
+          <div className="glass-card rounded-[28px] px-5 py-6 mt-4 h-[140px] animate-pulse" aria-hidden="true" />
+        </div>
       ) : error ? (
         <div className="glass-card rounded-[28px] px-5 py-6 mt-4">
           <p className="text-body font-medium" style={{ color: "var(--color-red)" }}>
@@ -279,11 +287,11 @@ export default function ControlUserDetailPage({ params }: { params: { id: string
             >
               {getInitials(user.full_name)}
             </div>
-            <div>
-              <h2 className="text-title font-bold" style={{ color: "var(--color-black)" }}>
+            <div className="min-w-0">
+              <h2 className="text-title font-bold break-words" style={{ color: "var(--color-black)" }}>
                 {user.full_name}
               </h2>
-              <p className="text-body" style={{ color: "var(--color-gray-1)" }}>
+              <p className="text-body break-words" style={{ color: "var(--color-gray-1)" }}>
                 @{user.username}
                 {user.is_business_verified
                   ? " · Gold Business Verified"
@@ -420,7 +428,7 @@ export default function ControlUserDetailPage({ params }: { params: { id: string
               <p
                 className="text-body mt-4 font-medium"
                 style={{
-                  color: result.kind === "ok" ? "var(--color-blue)" : "var(--color-red)",
+                  color: result.kind === "ok" ? "#34C759" : "var(--color-red)",
                 }}
               >
                 {result.text}

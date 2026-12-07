@@ -17,7 +17,7 @@ export function ControlPlaceholder({
   description: string;
 }) {
   return (
-    <div className="px-4 py-6 md:px-8 md:py-8 max-w-[720px]">
+    <div className="px-4 py-6 md:px-8 md:py-8 max-w-[720px] mx-auto">
       <h2 className="text-title font-bold" style={{ color: "var(--color-black)" }}>
         {title}
       </h2>

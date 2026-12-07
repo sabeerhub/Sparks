@@ -18,15 +18,15 @@ export function StatCard({
   sub?: string;
 }) {
   return (
-    <div className="glass-card rounded-[28px] px-5 py-4">
-      <p className="text-caption font-semibold" style={{ color: "var(--color-gray-1)" }}>
+    <div className="glass-card rounded-[28px] px-5 py-4 min-w-0">
+      <p className="text-caption font-semibold break-words" style={{ color: "var(--color-gray-1)" }}>
         {label}
       </p>
-      <p className="text-title font-bold mt-1" style={{ color: "var(--color-black)" }}>
+      <p className="text-title font-bold mt-1 break-words" style={{ color: "var(--color-black)" }}>
         {value}
       </p>
       {sub ? (
-        <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>
+        <p className="text-caption mt-1 break-words" style={{ color: "var(--color-gray-1)" }}>
           {sub}
         </p>
       ) : null}

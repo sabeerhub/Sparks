@@ -100,7 +100,7 @@ export default function ControlOverviewPage() {
   };
 
   return (
-    <div className="px-4 py-6 md:px-8 md:py-8 max-w-[960px]">
+    <div className="px-4 py-6 md:px-8 md:py-8 w-full">
       <div className="flex flex-wrap items-start gap-3">
         <div className="flex-1 min-w-[200px]">
           <h2 className="text-title font-bold" style={{ color: "var(--color-black)" }}>
@@ -112,7 +112,7 @@ export default function ControlOverviewPage() {
         </div>
         <Button
           variant="secondary"
-          size="sm"
+          size="md"
           onClick={exportCsv}
           disabled={!counts}
         >
@@ -121,9 +121,28 @@ export default function ControlOverviewPage() {
       </div>
 
       {loading ? (
-        <p className="text-body mt-6" style={{ color: "var(--color-gray-1)" }}>
-          Loading overview…
-        </p>
+        <div className="mt-6" aria-label="Loading overview">
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3">
+            {Array.from({ length: 6 }).map((_, i) => (
+              <div
+                key={i}
+                className="glass-card rounded-[28px] px-5 py-4 animate-pulse"
+                aria-hidden="true"
+              >
+                <div className="h-3 rounded-full w-2/3" style={{ background: "var(--color-gray-3)" }} />
+                <div className="h-6 rounded-full w-1/2 mt-3" style={{ background: "var(--color-gray-3)" }} />
+              </div>
+            ))}
+          </div>
+          <div
+            className="glass-card rounded-[28px] px-5 py-6 mt-6 h-[220px] animate-pulse"
+            aria-hidden="true"
+          />
+          <div
+            className="glass-card rounded-[28px] px-5 py-6 mt-6 h-[140px] animate-pulse"
+            aria-hidden="true"
+          />
+        </div>
       ) : error ? (
         <div className="glass-card rounded-[28px] px-5 py-6 mt-4">
           <p className="text-body font-medium" style={{ color: "var(--color-red)" }}>
@@ -137,7 +156,13 @@ export default function ControlOverviewPage() {
         </div>
       ) : counts ? (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-6">
+          {/* Stats are grouped under plain headings so the page reads
+              as short sections instead of one long 2-column wall on a
+              phone. Every number below is still the same server count. */}
+          <h3 className="text-caption font-semibold mt-6" style={{ color: "var(--color-gray-1)" }}>
+            Users
+          </h3>
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mt-2">
             <StatCard label="Total users" value={formatNumber(counts.total_users)} />
             <StatCard
               label="New users today"
@@ -154,6 +179,12 @@ export default function ControlOverviewPage() {
               value={formatNumber(counts.new_month)}
               sub={ADMIN_TIMEZONE}
             />
+          </div>
+
+          <h3 className="text-caption font-semibold mt-6" style={{ color: "var(--color-gray-1)" }}>
+            Messages &amp; calls
+          </h3>
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mt-2">
             <StatCard label="Messages total" value={formatNumber(counts.messages_total)} />
             <StatCard
               label="Messages today"
@@ -175,15 +206,31 @@ export default function ControlOverviewPage() {
               }
               sub="Accepted / answered, declined or missed"
             />
+          </div>
+
+          <h3 className="text-caption font-semibold mt-6" style={{ color: "var(--color-gray-1)" }}>
+            Activity &amp; accounts
+          </h3>
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mt-2">
             <StatCard label="Daily active users" value={formatNumber(counts.dau)} />
             <StatCard label="Weekly active users" value={formatNumber(counts.wau)} />
             <StatCard label="Monthly active users" value={formatNumber(counts.mau)} />
             <StatCard label="Suspended accounts" value={formatNumber(counts.suspended_count)} />
             <StatCard label="Banned accounts" value={formatNumber(counts.banned_count)} />
-            {/* COORDINATOR FIX (2026-12-07): queue counts from admin_home_counts
-                (Phase 5, 0043). The service returns them but the page never
-                rendered them — the owner could not see the queues at a glance.
-                Shown only when the numbers exist (they do once 0043 runs). */}
+          </div>
+
+          {/* COORDINATOR FIX (2026-12-07): queue counts from admin_home_counts
+              (Phase 5, 0043). The service returns them but the page never
+              rendered them — the owner could not see the queues at a glance.
+              Shown only when the numbers exist (they do once 0043 runs). */}
+          {(typeof counts.pending_verifications === "number" ||
+            typeof counts.pending_reports === "number" ||
+            typeof counts.critical_events === "number") && (
+            <>
+              <h3 className="text-caption font-semibold mt-6" style={{ color: "var(--color-gray-1)" }}>
+                Queues
+              </h3>
+              <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mt-2">
             {typeof counts.pending_verifications === "number" && (
               <StatCard
                 label="Pending verifications"
@@ -196,6 +243,14 @@ export default function ControlOverviewPage() {
             {typeof counts.critical_events === "number" && (
               <StatCard label="Critical events today" value={formatNumber(counts.critical_events)} />
             )}
+              </div>
+            </>
+          )}
+
+          <h3 className="text-caption font-semibold mt-6" style={{ color: "var(--color-gray-1)" }}>
+            Storage &amp; system
+          </h3>
+          <div className="grid grid-cols-2 lg:grid-cols-3 gap-3 mt-2">
             <StatCard label="Storage used" value={formatBytes(counts.storage_bytes)} sub="Chat media + avatars" />
             <StatCard
               label="Online now"

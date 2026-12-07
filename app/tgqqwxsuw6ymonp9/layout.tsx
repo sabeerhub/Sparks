@@ -72,7 +72,16 @@ export default async function ControlLayout({ children }: { children: React.Reac
   return (
     <div className="app-surface md:flex md:h-dvh md:w-full">
       <ControlNav counts={counts} />
-      <main className="md:flex-1 md:min-w-0 md:h-dvh md:overflow-y-auto">{children}</main>
+      {/* One centred container for every section: content pages cap at
+          960px, centred, on PC; on mobile it is full-width. Pages keep
+          their own padding but no longer set their own max-width
+          (Settings keeps a deliberate narrower 760px inner cap, centred
+          inside this shell). overflow-x-clip stops any page-level
+          sideways scroll without creating a scroll container, so the
+          sticky first columns inside tables still work. */}
+      <main className="min-w-0 overflow-x-clip md:flex-1 md:min-w-0 md:h-dvh md:overflow-y-auto">
+        <div className="mx-auto w-full max-w-[960px]">{children}</div>
+      </main>
     </div>
   );
 }
