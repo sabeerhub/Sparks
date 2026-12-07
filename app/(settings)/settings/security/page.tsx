@@ -2,18 +2,60 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Shield, Smartphone, Laptop, Tablet, Monitor, LogOut, Mail, CheckCircle2 } from "lucide-react";
+import Link from "next/link";
+import { Shield, Smartphone, Laptop, Tablet, Monitor, LogOut, Mail, CheckCircle2, ChevronRight } from "lucide-react";
 import { ScreenContainer } from "@/components/layout/ScreenContainer";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { SettingsHeader, SectionLabel, SettingsCard, RowDivider } from "@/components/settings/settings-ui";
 import { useAuth } from "@/hooks/useAuth";
 import { AdminMfaCard } from "@/components/settings/AdminMfaCard";
+import { isCurrentUserAdmin } from "@/services/admin-service";
 import { listSessions, revokeSession, revokeAllOtherSessions } from "@/services/session-service";
 import { createClient } from "@/lib/supabase";
 import { formatLastSeen } from "@/utils/helpers";
 import type { DeviceSessionItem } from "@/types";
 
 const supabase = createClient();
+
+/**
+ * Owner-only entry to the admin panel (Sparks Control, Phase 1).
+ * 2026-12-07, owner-directed: the panel has no predictable URL — the
+ * sole entry is this item, shown only to the owner. Renders NOTHING
+ * for non-admins, so nobody else ever sees that the panel exists.
+ * The hidden path is the link target only, never displayed as text.
+ */
+function AdminControlEntry() {
+  const [isAdmin, setIsAdmin] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    void isCurrentUserAdmin().then((v) => {
+      if (alive) setIsAdmin(v);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+  if (!isAdmin) return null;
+  return (
+    <div>
+      <SectionLabel>Sparks Control</SectionLabel>
+      <SettingsCard>
+        <Link href="/tgqqwxsuw6ymonp9" className="pressable flex items-center gap-3 px-4 py-4">
+          <div className="glass w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: "rgba(0,122,255,0.1)" }}>
+            <Shield size={19} color="var(--color-blue)" strokeWidth={1.8} />
+          </div>
+          <div className="flex-1 min-w-0">
+            <div className="text-body font-medium">Open Control</div>
+            <div className="text-caption mt-0.5" style={{ color: "var(--color-gray-1)" }}>
+              Manage users, verification, safety and reports.
+            </div>
+          </div>
+          <ChevronRight size={19} color="var(--color-gray-1)" strokeWidth={1.8} />
+        </Link>
+      </SettingsCard>
+    </div>
+  );
+}
 
 function DeviceIcon({ type }: { type: DeviceSessionItem["device_type"] }) {
   const props = { size: 19, color: "var(--color-blue)", strokeWidth: 1.8 };
@@ -102,6 +144,10 @@ export default function SecurityCenterPage() {
           {/* Admin two-factor authentication (Phase 1, Sparks Control).
               Renders nothing for non-admins. */}
           <AdminMfaCard />
+
+          {/* Owner-only entry to the admin panel. Renders nothing for
+              non-admins. */}
+          <AdminControlEntry />
 
           <div>
             <SectionLabel>Active Devices</SectionLabel>

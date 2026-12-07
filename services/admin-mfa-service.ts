@@ -111,7 +111,7 @@ export async function challengeTotp(factorId: string): Promise<string> {
 /**
  * Verify a sign-in code against a verified factor (challenge + verify in
  * one call). A success elevates this session to AAL2, and the middleware
- * then lets the admin into /control.
+ * then lets the admin into the panel.
  */
 export async function verifyTotpSignIn(factorId: string, code: string): Promise<void> {
   const { error } = await supabase.auth.mfa.challengeAndVerify({

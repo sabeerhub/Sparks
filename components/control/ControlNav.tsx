@@ -29,13 +29,13 @@ import {
 } from "lucide-react";
 
 const SECTIONS = [
-  { href: "/control", label: "Overview", icon: LayoutDashboard },
-  { href: "/control/users", label: "Users", icon: Users },
-  { href: "/control/verification", label: "Verification", icon: BadgeCheck },
-  { href: "/control/safety", label: "Safety", icon: ShieldAlert },
-  { href: "/control/reports", label: "Reports", icon: Flag },
-  { href: "/control/audit", label: "Audit Log", icon: ScrollText },
-  { href: "/control/settings", label: "Settings", icon: Settings },
+  { href: "/tgqqwxsuw6ymonp9", label: "Overview", icon: LayoutDashboard },
+  { href: "/tgqqwxsuw6ymonp9/users", label: "Users", icon: Users },
+  { href: "/tgqqwxsuw6ymonp9/verification", label: "Verification", icon: BadgeCheck },
+  { href: "/tgqqwxsuw6ymonp9/safety", label: "Safety", icon: ShieldAlert },
+  { href: "/tgqqwxsuw6ymonp9/reports", label: "Reports", icon: Flag },
+  { href: "/tgqqwxsuw6ymonp9/audit", label: "Audit Log", icon: ScrollText },
+  { href: "/tgqqwxsuw6ymonp9/settings", label: "Settings", icon: Settings },
 ];
 
 export function ControlNav() {
@@ -72,7 +72,7 @@ export function ControlNav() {
 
         <nav className="space-y-1 flex-1">
           {SECTIONS.map(({ href, label, icon: Icon }) => {
-            const active = href === "/control" ? pathname === "/control" : pathname === href;
+            const active = href === "/tgqqwxsuw6ymonp9" ? pathname === "/tgqqwxsuw6ymonp9" : pathname === href;
             return (
               <Link
                 key={href}
@@ -119,7 +119,7 @@ export function ControlNav() {
         </div>
         <nav className="flex gap-1 px-3 pb-3 overflow-x-auto">
           {SECTIONS.map(({ href, label }) => {
-            const active = href === "/control" ? pathname === "/control" : pathname === href;
+            const active = href === "/tgqqwxsuw6ymonp9" ? pathname === "/tgqqwxsuw6ymonp9" : pathname === href;
             return (
               <Link
                 key={href}

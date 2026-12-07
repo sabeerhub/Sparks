@@ -20,12 +20,13 @@
  *      the login screen until it chooses. Costs one more DB query
  *      per authenticated request to a protected route, plus one when
  *      a signed-in user opens /login.
- *   6. Sparks Control (Phase 1, migrations 0032–0033): /control/*
- *      is admin-only and MFA-gated. A non-admin is redirected to
+ *   6. Sparks Control (Phase 1, migrations 0032–0033): the admin
+ *      panel lives at a hidden random path (see CONTROL_PATH below),
+ *      admin-only and MFA-gated. A non-admin is redirected to
  *      /chats before any page renders (fail closed); an admin at
- *      AAL1 goes to the /control/mfa challenge when a verified factor
+ *      AAL1 goes to the MFA challenge when a verified factor
  *      exists, or to Settings → Security to enrol one when it does
- *      not. Costs one RPC call per /control request only.
+ *      not. Costs one RPC call per admin-panel request only.
  */
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -56,6 +57,16 @@ const PUBLIC_ROUTES = [
   "/auth/callback",
   "/onboarding",
 ];
+
+// Sparks Control — hidden admin-panel path. 2026-12-07, owner-directed:
+// the panel must NOT live at a predictable URL such as /control —
+// anyone enumerating links would find it and try to attack it. The
+// sole entry is the owner-only "Open Control" item in Settings →
+// Security. This path is an extra layer, NOT the lock: the admin
+// check + MFA in the guard below are the real protection, and they
+// hold even if this path is ever discovered. Do not put this string
+// in any user-facing text.
+const CONTROL_PATH = "/tgqqwxsuw6ymonp9";
 
 export async function authMiddleware(request: NextRequest) {
   let response = NextResponse.next({ request: { headers: request.headers } });
@@ -159,8 +170,12 @@ export async function authMiddleware(request: NextRequest) {
     }
   }
 
-  // Sparks Control (Phase 1, migrations 0032–0033): /control/* is
-  // admin-only AND MFA-gated, checked before any page renders.
+  // Sparks Control (Phase 1, migrations 0032–0033): the admin panel
+  // lives at a hidden random path (NOT /control — the owner decided
+  // 2026-12-07 that a predictable URL is a target for anyone
+  // enumerating links; the sole entry is the owner-only "Open
+  // Control" item in Settings → Security). The panel is admin-only
+  // AND MFA-gated, checked before any page renders.
   // Three checks, in order — each refusal leaks nothing (a plain
   // redirect, no error text naming the admin area or the reason):
   //   1. Role: the SECURITY DEFINER is_admin() RPC reads admin_roles
@@ -174,16 +189,24 @@ export async function authMiddleware(request: NextRequest) {
   //      lists factors only when it is AAL1, so an elevated admin pays
   //      no extra round trip.
   //   3. Destination: an admin WITH a verified factor goes to the
-  //      challenge (/control/mfa) to elevate; an admin with NO factor
-  //      enrolled yet goes to Settings → Security to enrol first
-  //      (enrolment lives there, not under /control, so it stays
-  //      reachable). /control/mfa itself is exempt from the AAL
-  //      redirect, or the admin could never reach the challenge.
-  // The role check runs for /control/mfa too — a non-admin must never
-  // reach the challenge page. Costs one RPC call (plus one Auth call
-  // at AAL1) per /control request only; ordinary routes pay nothing.
-  if (user && (path === "/control" || path.startsWith("/control/"))) {
-    const { data: isAdmin, error: adminError } = await supabase.rpc("is_admin");
+  //      challenge (CONTROL_PATH + "/mfa") to elevate; an admin with
+  //      NO factor enrolled yet goes to Settings → Security to enrol
+  //      first (enrolment lives there, not under the panel, so it
+  //      stays reachable). The challenge page itself is exempt from
+  //      the AAL redirect, or the admin could never reach it.
+  // The role check runs for the challenge page too — a non-admin must
+  // never reach it. Costs one RPC call (plus one Auth call at AAL1)
+  // per admin-panel request only; ordinary routes pay nothing.
+  // The hidden path is an extra layer, NOT the lock: the admin check
+  // + MFA above are the real protection, and they hold even if the
+  // path is ever discovered.
+  if (user && (path === CONTROL_PATH || path.startsWith(CONTROL_PATH + "/"))) {
+    // 2026-12-07 — pass user.id explicitly. The RPC defaults to
+    // auth.uid(), but on a fresh sign-in the middleware's RPC call can
+    // run without the JWT attached, so auth.uid() is null and the check
+    // wrongly refuses the owner (sent to /chats). user.id here comes
+    // from getUser(), which already verified the session.
+    const { data: isAdmin, error: adminError } = await supabase.rpc("is_admin", { p_user: user.id });
     if (adminError || !isAdmin) {
       if (adminError) {
         console.error("control role check failed", adminError);
@@ -191,7 +214,7 @@ export async function authMiddleware(request: NextRequest) {
       return NextResponse.redirect(new URL("/chats", request.url));
     }
 
-    if (path !== "/control/mfa") {
+    if (path !== CONTROL_PATH + "/mfa") {
       const { data: aal, error: aalError } =
         await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
       const currentLevel = aal?.currentLevel ?? "aal1";
@@ -203,10 +226,10 @@ export async function authMiddleware(request: NextRequest) {
         // A verified factor exists but this session has not used it:
         // send the admin to the challenge to elevate.
         if (!aalError && nextLevel === "aal2") {
-          return NextResponse.redirect(new URL("/control/mfa", request.url));
+          return NextResponse.redirect(new URL(CONTROL_PATH + "/mfa", request.url));
         }
         // No verified factor (or the check failed): enrol first.
-        // Fail closed — /control stays shut either way.
+        // Fail closed — the panel stays shut either way.
         return NextResponse.redirect(new URL("/settings/security", request.url));
       }
     }

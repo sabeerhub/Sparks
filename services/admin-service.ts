@@ -19,7 +19,14 @@ const supabase = createClient();
 
 /** True when the signed-in user holds an unrevoked admin_roles row. */
 export async function isCurrentUserAdmin(): Promise<boolean> {
-  const { data, error } = await supabase.rpc("is_admin");
+  // 2026-12-07 — pass user.id explicitly (see middleware note: the
+  // RPC's auth.uid() default can be null on a fresh sign-in).
+  // (supabase as any): arg-bearing RPCs use the repo's established cast.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return false;
+  const { data, error } = await (supabase as any).rpc("is_admin", { p_user: user.id });
   if (error) {
     console.error("is_admin check failed", error);
     return false;
@@ -29,7 +36,11 @@ export async function isCurrentUserAdmin(): Promise<boolean> {
 
 /** The signed-in user's admin role, or null when they hold none. */
 export async function getCurrentUserAdminRole(): Promise<AdminRoleName | null> {
-  const { data, error } = await supabase.rpc("admin_role");
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return null;
+  const { data, error } = await (supabase as any).rpc("admin_role", { p_user: user.id });
   if (error) {
     console.error("admin_role check failed", error);
     return null;

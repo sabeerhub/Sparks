@@ -375,7 +375,7 @@ export function AdminMfaCard() {
                 </Button>
               </div>
               <Link
-                href="/control"
+                href="/tgqqwxsuw6ymonp9"
                 className="pressable flex items-center justify-center gap-2 w-full py-3 rounded-full text-body font-semibold text-white"
                 style={{ background: "var(--color-blue)" }}
               >
