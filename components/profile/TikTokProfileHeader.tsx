@@ -24,6 +24,8 @@ import VerifiedBadge from "@/components/VerifiedBadge";
 export interface TikTokStat {
   value: string;
   label: string;
+  /** When set, the stat is a button that runs this (e.g. Sparks → history). */
+  onClick?: () => void;
 }
 
 interface TikTokProfileHeaderProps {
@@ -106,22 +108,40 @@ export function TikTokProfileHeader({
         @{username}
       </p>
 
-      {/* Stats — TikTok style: bold number + grey label, inline, one row. */}
+      {/* Stats — TikTok style: bold number + grey label, inline, one row.
+          A stat with onClick renders as a button (same look, tappable). */}
       {stats.length > 0 && (
         <div className="flex items-center justify-center gap-6 mt-4 flex-wrap">
-          {stats.map((stat) => (
-            <div key={stat.label} className="flex items-baseline gap-1.5">
-              <span
-                className="font-bold"
-                style={{ color: "var(--color-black)", fontSize: 16, lineHeight: "20px" }}
+          {stats.map((stat) => {
+            const inner = (
+              <>
+                <span
+                  className="font-bold"
+                  style={{ color: "var(--color-black)", fontSize: 16, lineHeight: "20px" }}
+                >
+                  {stat.value}
+                </span>
+                <span style={{ color: "#6E6E73", fontSize: 13, lineHeight: "18px" }}>
+                  {stat.label}
+                </span>
+              </>
+            );
+            return stat.onClick ? (
+              <button
+                key={stat.label}
+                type="button"
+                onClick={stat.onClick}
+                aria-label={`${stat.label}: ${stat.value}. View why you earned them.`}
+                className="pressable flex items-baseline gap-1.5 rounded-full px-1 -mx-1"
               >
-                {stat.value}
-              </span>
-              <span style={{ color: "#6E6E73", fontSize: 13, lineHeight: "18px" }}>
-                {stat.label}
-              </span>
-            </div>
-          ))}
+                {inner}
+              </button>
+            ) : (
+              <div key={stat.label} className="flex items-baseline gap-1.5">
+                {inner}
+              </div>
+            );
+          })}
         </div>
       )}
 

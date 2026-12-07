@@ -30,8 +30,7 @@ export interface Profile {
   full_name: string;
   avatar_url: string | null;
   bio: string | null;
-  location: string | null;
-  last_seen_visible: boolean;
+  location: string | null;  last_seen_visible: boolean;
   online_status_visible: boolean;
   read_receipts_enabled: boolean;
   typing_indicator_enabled: boolean;
@@ -102,6 +101,25 @@ export interface ProfilePrivate {
 
 /** The owner's own full profile: public fields plus their birth date. */
 export type OwnProfile = Profile & { date_of_birth: string | null };
+
+/**
+ * One Sparks points ledger row (migration 0050). `reason` is the
+ * plain-words explanation shown in the history screen ("You completed
+ * your profile"); `reason_code` is the machine reason. Only the owner
+ * can read their own rows (RLS on spark_transactions).
+ */
+export interface SparkPointEvent {
+  id: string;
+  amount: number;
+  reason: string;
+  reason_code:
+    | "profile_complete"
+    | "request_accepted"
+    | "daily_conversation"
+    | "voice_call"
+    | "video_call";
+  created_at: string;
+}
 
 export interface Chat {
   id: string;

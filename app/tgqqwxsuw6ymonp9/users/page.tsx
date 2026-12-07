@@ -253,7 +253,10 @@ export default function ControlUsersPage() {
               user.account_status,
               user.badges.length > 0 ? user.badges.join(", ") : "—",
               formatDate(user.last_activity),
-              "Unavailable",
+              // Migration 0050 — real total; null reads as Unavailable.
+              user.spark_points === null
+                ? "Unavailable"
+                : user.spark_points.toLocaleString(),
             ])}
             emptyText="No users match this search."
           />

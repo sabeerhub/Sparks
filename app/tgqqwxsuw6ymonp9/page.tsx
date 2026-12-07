@@ -22,6 +22,7 @@ import {
   getAdminHomeCounts,
   getAdminSignupsByDay,
   getAdminStorageStats,
+  getAdminTotalSparkPoints,
   type AdminHealthCheck,
   type AdminHomeCounts,
   type AdminSignupDay,
@@ -61,6 +62,10 @@ export default function ControlOverviewPage() {
   const [days, setDays] = useState<AdminSignupDay[]>([]);
   const [storage, setStorage] = useState<AdminStorageStats | null>(null);
   const [health, setHealth] = useState<AdminHealthCheck | null>(null);
+  // Migration 0050 — total Sparks in circulation; null = unreadable.
+  const [totalSparkPoints, setTotalSparkPoints] = useState<number | null>(
+    null,
+  );
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
@@ -68,17 +73,24 @@ export default function ControlOverviewPage() {
     setLoading(true);
     setError(null);
     try {
-      const [loadedCounts, loadedDays, loadedStorage, loadedHealth] =
-        await Promise.all([
-          getAdminHomeCounts(),
-          getAdminSignupsByDay(30),
-          getAdminStorageStats(),
-          getAdminHealthCheck(),
-        ]);
+      const [
+        loadedCounts,
+        loadedDays,
+        loadedStorage,
+        loadedHealth,
+        loadedSparkPoints,
+      ] = await Promise.all([
+        getAdminHomeCounts(),
+        getAdminSignupsByDay(30),
+        getAdminStorageStats(),
+        getAdminHealthCheck(),
+        getAdminTotalSparkPoints(),
+      ]);
       setCounts(loadedCounts);
       setDays(loadedDays);
       setStorage(loadedStorage);
       setHealth(loadedHealth);
+      setTotalSparkPoints(loadedSparkPoints);
     } catch (err) {
       setError(
         err instanceof Error ? err.message : "Couldn't load the overview. Please try again.",
@@ -259,8 +271,16 @@ export default function ControlOverviewPage() {
             />
             <StatCard
               label="Spark points"
-              value="Unavailable"
-              sub="Points are not built yet"
+              value={
+                totalSparkPoints === null
+                  ? "Unavailable"
+                  : formatNumber(totalSparkPoints)
+              }
+              sub={
+                totalSparkPoints === null
+                  ? "Couldn't load the total"
+                  : "Total Sparks in circulation"
+              }
             />
           </div>
 

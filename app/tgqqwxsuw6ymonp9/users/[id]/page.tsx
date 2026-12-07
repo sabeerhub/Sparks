@@ -317,7 +317,10 @@ export default function ControlUserDetailPage({ params }: { params: { id: string
             </p>
             <p className="text-body mt-3" style={{ color: "var(--color-black)" }}>
               Chats: {user.chats_count} · Messages sent: {user.messages_sent} · Calls:{" "}
-              {user.calls_count} · Spark points: Unavailable
+              {user.calls_count} · Spark points:{" "}
+              {user.spark_points === null
+                ? "Unavailable"
+                : user.spark_points.toLocaleString()}
             </p>
           </div>
 

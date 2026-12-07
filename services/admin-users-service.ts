@@ -9,7 +9,15 @@
  *
  * Read RPCs: admin_home_counts, admin_signups_by_day,
  * admin_storage_stats, admin_health_check, admin_list_users,
- * admin_get_user, admin_search_user_by_email.
+ * admin_get_user, admin_search_user_by_email,
+ * admin_total_spark_points (migration 0050).
+ *
+ * Spark points (migration 0050) are read here, not from the RPCs:
+ * the list/detail RPCs predate points, so this service reads
+ * spark_point_balances directly (the table's RLS allows owner or
+ * admin) and merges the totals in. A failed read leaves
+ * spark_points null and the UI shows "Unavailable" — the page
+ * never fails because points are missing.
  * Action RPCs: admin_warn_user, admin_suspend_user, admin_ban_user,
  * admin_unban_user, admin_revoke_user_sessions. The sensitive four
  * (suspend, ban, unban, revoke) require a fresh sign-in within 10
@@ -98,8 +106,9 @@ export interface AdminUserRow {
   badges: string[];
   is_premium: boolean;
   last_activity: string | null;
-  /** Spark points are unbuilt — always null; the UI shows "Unavailable". */
-  spark_points: null;
+  /** Migration 0050 — the user's Sparks total. Null when the balance
+      could not be read (the UI shows "Unavailable"); 0 is a real total. */
+  spark_points: number | null;
 }
 
 export interface AdminUserWarning {
@@ -139,8 +148,9 @@ export interface AdminUserDetail {
   // is_verified → blue, else none.
   is_business_verified: boolean;
   is_premium: boolean;
-  /** Spark points are unbuilt — always null; the UI shows "Unavailable". */
-  spark_points: null;
+  /** Migration 0050 — the user's Sparks total. Null when the balance
+      could not be read (the UI shows "Unavailable"); 0 is a real total. */
+  spark_points: number | null;
   chats_count: number;
   messages_sent: number;
   calls_count: number;
@@ -178,6 +188,46 @@ async function callAdminRpc(
 
 function asNumber(value: unknown): number {
   return typeof value === "number" && Number.isFinite(value) ? value : 0;
+}
+
+/**
+ * Migration 0050 — read Sparks totals straight from the balances
+ * table (RLS allows owner or admin). Defensive by design: any error
+ * returns an empty map and the caller leaves spark_points null, so a
+ * points read can never break the users list or detail page.
+ */
+async function getSparkTotals(
+  userIds: string[],
+): Promise<Map<string, number>> {
+  const totals = new Map<string, number>();
+  if (userIds.length === 0) return totals;
+  try {
+    const { data, error } = await (supabase as any)
+      .from("spark_point_balances")
+      .select("user_id, total")
+      .in("user_id", userIds);
+    if (error || !Array.isArray(data)) return totals;
+    for (const row of data as Record<string, unknown>[]) {
+      const id = typeof row.user_id === "string" ? row.user_id : "";
+      if (id) totals.set(id, asNumber(row.total));
+    }
+  } catch {
+    // Leave the map empty — callers treat missing as "Unavailable".
+  }
+  return totals;
+}
+
+/** Migration 0050 — total Sparks in circulation (Overview card). Null when unreadable. */
+export async function getAdminTotalSparkPoints(): Promise<number | null> {
+  try {
+    const { data, error } = await (supabase as any).rpc(
+      "admin_total_spark_points",
+    );
+    if (error || typeof data !== "number") return null;
+    return data;
+  } catch {
+    return null;
+  }
 }
 
 function asString(value: unknown): string {
@@ -303,12 +353,16 @@ export async function listAdminUsers(
     "Couldn't load users. Please try again.",
   );
   const rows = Array.isArray(env.users) ? env.users : [];
+  // Migration 0050 — merge real Sparks totals (null when unreadable).
+  const ids = rows.map((row) => asString((row as Record<string, unknown>).id));
+  const totals = await getSparkTotals(ids);
   return {
     users: rows.map((row) => {
       const r = row as Record<string, unknown>;
       const status = r.account_status;
+      const id = asString(r.id);
       return {
-        id: asString(r.id),
+        id,
         username: asString(r.username),
         full_name: asString(r.full_name),
         avatar_url: typeof r.avatar_url === "string" ? r.avatar_url : null,
@@ -321,7 +375,7 @@ export async function listAdminUsers(
         is_premium: r.is_premium === true,
         last_activity:
           typeof r.last_activity === "string" ? r.last_activity : null,
-        spark_points: null,
+        spark_points: totals.has(id) ? (totals.get(id) as number) : null,
       } as AdminUserRow;
     }),
     nextCursor: typeof env.next_cursor === "string" ? env.next_cursor : null,
@@ -334,7 +388,13 @@ export async function getAdminUser(userId: string): Promise<AdminUserDetail> {
     { p_user_id: userId },
     "Couldn't load this user. Please try again.",
   );
-  return mapAdminUserDetail((env.user ?? {}) as Record<string, unknown>);
+  const detail = mapAdminUserDetail((env.user ?? {}) as Record<string, unknown>);
+  // Migration 0050 — merge the real Sparks total (null when unreadable).
+  const totals = await getSparkTotals([detail.id]);
+  detail.spark_points = totals.has(detail.id)
+    ? (totals.get(detail.id) as number)
+    : null;
+  return detail;
 }
 
 /** Map the detail object both admin_get_user and admin_search_user_by_email return. */
@@ -408,7 +468,13 @@ export async function searchAdminUserByEmail(
     "Couldn't search by email. Please try again.",
   );
   if (env.user === null || env.user === undefined) return null;
-  return mapAdminUserDetail(env.user as Record<string, unknown>);
+  const detail = mapAdminUserDetail(env.user as Record<string, unknown>);
+  // Migration 0050 — merge the real Sparks total (null when unreadable).
+  const totals = await getSparkTotals([detail.id]);
+  detail.spark_points = totals.has(detail.id)
+    ? (totals.get(detail.id) as number)
+    : null;
+  return detail;
 }
 
 /**

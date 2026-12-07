@@ -10,6 +10,7 @@ import { TikTokProfileHeader } from "@/components/profile/TikTokProfileHeader";
 import { useAuth } from "@/hooks/useAuth";
 import { createClient } from "@/lib/supabase";
 import { getSparkConnectionsCount, openSavedMessages } from "@/services/chat-service";
+import { getMySparkTotal } from "@/services/points-service";
 import { getRecentMediaThumbnails, getMediaUrl } from "@/services/media-service";
 import type { Profile } from "@/types";
 
@@ -43,6 +44,8 @@ export default function ProfilePage() {
   const { logout } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [sparkConnections, setSparkConnections] = useState(0);
+  // Migration 0050 — the owner's own Sparks total (0 until they earn).
+  const [sparkTotal, setSparkTotal] = useState(0);
   const [mediaThumbs, setMediaThumbs] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [shareOpen, setShareOpen] = useState(false);
@@ -59,6 +62,7 @@ export default function ProfilePage() {
         .maybeSingle();
       setProfile(data as Profile | null);
       getSparkConnectionsCount(user.id).then(setSparkConnections);
+      getMySparkTotal().then(setSparkTotal);
 
       const thumbs = await getRecentMediaThumbnails(9);
       const urls = await Promise.all(thumbs.map((t) => getMediaUrl(t.mediaPath)));
@@ -116,14 +120,21 @@ export default function ProfilePage() {
               bio={profile.bio}
               location={profile.location}
               joinedLabel={formatJoinDate(profile.created_at)}
-              // v1.9.0 — "Total Sparks" is gone: spark_count has no
-              // definition anywhere in the code or the database (no
-              // trigger, nothing ever increments it), so the number
-              // could not be explained honestly. Connections and Days
-              // Active are both real.
+              // Migration 0050 — "Total Sparks" is back, with a real
+              // definition at last: the balance in spark_point_balances,
+              // awarded server-side only (profile +100, accept +25,
+              // daily chat +10, voice +50, video +100; verified 5x).
+              // Tapping it opens the history screen ("Why I earned").
+              // Other people's profiles never show a Sparks stat —
+              // your total is yours alone.
               stats={[
                 { value: sparkConnections.toLocaleString(), label: "Connections" },
                 { value: String(daysActive(profile.created_at)), label: "Days Active" },
+                {
+                  value: sparkTotal.toLocaleString(),
+                  label: "Sparks",
+                  onClick: () => router.push("/profile/sparks"),
+                },
               ]}
               actions={
                 <div className="flex gap-3 px-4">
