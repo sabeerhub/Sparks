@@ -263,10 +263,14 @@ export default function ChatThreadPage() {
   // otherwise sit there until a manual long-press mark-as-read. New
   // messages that arrive while the thread is open are marked read on
   // arrival by useChat's realtime handler.
+  // 2026-12-07 — do NOT gate this on currentUserId. The user id is only
+  // used for the local store update; the server-side mark_chat_read RPC
+  // reads the caller from auth.uid() itself, so it works even when the
+  // local session lookup comes back empty (which is exactly when the
+  // badge used to get stuck). Run on every chat open.
   useEffect(() => {
-    if (!currentUserId) return;
     (async () => {
-      await markChatRead(chatId, currentUserId).catch(() => {});
+      await markChatRead(chatId, currentUserId ?? "").catch(() => {});
       const store = useChatStore.getState();
       const next = store.chatList.map((c) =>
         c.chatId === chatId ? { ...c, unreadCount: 0 } : c
@@ -274,7 +278,7 @@ export default function ChatThreadPage() {
       store.setChatList(next);
       await chatCache.setChatList(next as never).catch(() => {});
     })();
-  }, [chatId, currentUserId]);
+  }, [chatId]);
 
   // Opening this chat clears its notifications: a notification only
   // stays unread while you are NOT looking at the chat. (The trigger
