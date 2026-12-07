@@ -78,6 +78,8 @@ interface MessageBubbleProps {
   onRemoveReaction: () => void;
   onReply: () => void;
   onForward: () => void;
+  /** Report this message's sender (Phase 4). Only wired for messages from someone else. */
+  onReport?: () => void;
   /** The message this one replies to, if any — shown as a quote strip. */
   replyTo?: ReplyQuote | null;
   /** All reactions on this message (persisted server-side). */
@@ -107,6 +109,7 @@ export function MessageBubble({
   onRemoveReaction,
   onReply,
   onForward,
+  onReport,
   replyTo,
   reactions = [],
   currentUserId,
@@ -403,6 +406,14 @@ export function MessageBubble({
             onDelete();
             setMenuOpen(false);
           }}
+          onReport={
+            onReport
+              ? () => {
+                  onReport();
+                  setMenuOpen(false);
+                }
+              : undefined
+          }
         />
       )}
     </div>

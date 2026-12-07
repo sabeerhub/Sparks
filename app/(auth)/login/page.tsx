@@ -55,6 +55,13 @@ export default function LoginPage() {
     typeof window !== "undefined" &&
     new URLSearchParams(window.location.search).get("verified") === "1";
 
+  // Banned account (Phase 2, migration 0039): the middleware signs a
+  // banned session out and sends it here with ?banned=1, so the ban
+  // message is shown plainly instead of a bare login screen.
+  const banned =
+    typeof window !== "undefined" &&
+    new URLSearchParams(window.location.search).get("banned") === "1";
+
   const handleSignIn = async () => {
     const trimmed = identifier.trim();
     if (!trimmed) { setError("Enter your email or username."); return; }
@@ -207,6 +214,12 @@ export default function LoginPage() {
       {verified && (
         <div className="rounded-xl px-4 py-3 mb-5 text-body font-medium" style={{ color: "var(--color-green)", background: "rgba(52,199,89,0.12)" }}>
           ✓ Email verified — you can now log in.
+        </div>
+      )}
+
+      {banned && (
+        <div className="rounded-xl px-4 py-3 mb-5 text-body font-medium" style={{ background: "rgba(255,59,48,0.08)", color: "var(--color-red)" }}>
+          This account has been banned. Contact support to appeal.
         </div>
       )}
 

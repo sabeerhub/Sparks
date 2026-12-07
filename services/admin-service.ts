@@ -55,3 +55,37 @@ export async function getCurrentUserAdminRole(): Promise<AdminRoleName | null> {
   }
   return null;
 }
+
+/**
+ * Re-authenticate the admin with their password, for sensitive admin
+ * actions (plan §4.2: resolve with suspend/ban, decide an appeal
+ * that reverses a ban/suspension). Same pattern as the T8 re-auth in
+ * services/account-service.ts: signInWithPassword() with the user's
+ * own email (from getUser(), never from client input) refreshes
+ * auth_time in the JWT, and the RPC then checks it is within 10
+ * minutes. A wrong password throws a generic error. This is an
+ * additional control on top of MFA, never a substitute for it.
+ */
+export async function reauthenticateAdmin(currentPassword: string): Promise<void> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user || !user.email) throw new Error("Not authenticated");
+
+  // Only block when the provider list is known and has no email
+  // provider; if Supabase ever omits the list, fall through to the
+  // sign-in attempt below instead of locking the admin out.
+  const providers = (user.app_metadata?.providers as string[] | undefined) ?? [];
+  if (providers.length > 0 && !providers.includes("email")) {
+    throw new Error(
+      "Your account signs in with Google and has no password yet. Use “Forgot password” on the login screen to set one first, then try again."
+    );
+  }
+
+  if (!currentPassword) throw new Error("Enter your current password.");
+  const { error } = await supabase.auth.signInWithPassword({
+    email: user.email,
+    password: currentPassword,
+  });
+  if (error) throw new Error("Current password is incorrect.");
+}

@@ -27,6 +27,13 @@
  *      AAL1 goes to the MFA challenge when a verified factor
  *      exists, or to Settings → Security to enrol one when it does
  *      not. Costs one RPC call per admin-panel request only.
+ *   7. Banned accounts (Phase 2, migration 0039): a profile with
+ *      account_status = 'banned' is signed out and sent to /login
+ *      with ?banned=1, where the login screen shows the ban message
+ *      plainly. The check lives next to the T5 revoked_at check and
+ *      the T13 closed-account check, in the same profile read.
+ *      Fail-open like T5/T13: if the flag cannot be read (migration
+ *      not run yet), the request is allowed.
  */
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -54,12 +61,14 @@ const PUBLIC_ROUTES = [
   "/verify-email",
   "/forgot-password",
   "/reset-password",
+  "/maintenance", // Phase 5: the maintenance page must render for the
+  // signed-in non-admin users the middleware sends there.
   "/auth/callback",
   "/onboarding",
 ];
 
 // Sparks Control — hidden admin-panel path. 2026-12-07, owner-directed:
-// the panel must NOT live at a predictable URL such as /control —
+// the panel must NOT live at a predictable URL —
 // anyone enumerating links would find it and try to attack it. The
 // sole entry is the owner-only "Open Control" item in Settings →
 // Security. This path is an extra layer, NOT the lock: the admin
@@ -145,17 +154,41 @@ export async function authMiddleware(request: NextRequest) {
   // restores on an explicit choice, once a year (0028) — or refuses
   // it after the 90 days. Fail-open like T5: if the flag cannot be
   // read (migration not run yet), the request is allowed.
+  //
+  // Banned accounts (Phase 2, migration 0039) are refused in the
+  // same block, from the same profile read: a banned session is
+  // signed out and sent to /login?banned=1, where the login screen
+  // shows the ban message. A ban also revokes the sessions at ban
+  // time (admin_ban_user), so the T5 check above already refuses
+  // those devices — this check is the second layer, and the one that
+  // gives the user the plain ban message instead of a silent logout.
   if (user && !isPublicRoute) {
     const { data: profileRow } = await supabase
       .from("profiles")
-      .select("deletion_requested_at")
+      .select("deletion_requested_at, account_status")
       .eq("id", user.id)
       .maybeSingle();
 
-    if (
-      (profileRow as { deletion_requested_at?: string | null } | null)
-        ?.deletion_requested_at
-    ) {
+    const typedProfile = profileRow as {
+      deletion_requested_at?: string | null;
+      account_status?: string | null;
+    } | null;
+
+    if (typedProfile?.account_status === "banned") {
+      try {
+        await supabase.auth.signOut();
+      } catch {
+        // Still redirect: the check fires again on the next protected
+        // request, so the banned account stays locked out of the app.
+      }
+      const redirect = NextResponse.redirect(new URL("/login?banned=1", request.url));
+      for (const cookie of response.cookies.getAll()) {
+        redirect.cookies.set(cookie);
+      }
+      return redirect;
+    }
+
+    if (typedProfile?.deletion_requested_at) {
       try {
         await supabase.auth.signOut();
       } catch {
@@ -171,7 +204,7 @@ export async function authMiddleware(request: NextRequest) {
   }
 
   // Sparks Control (Phase 1, migrations 0032–0033): the admin panel
-  // lives at a hidden random path (NOT /control — the owner decided
+  // lives at a hidden random path (the owner decided
   // 2026-12-07 that a predictable URL is a target for anyone
   // enumerating links; the sole entry is the owner-only "Open
   // Control" item in Settings → Security). The panel is admin-only
@@ -211,6 +244,30 @@ export async function authMiddleware(request: NextRequest) {
       if (adminError) {
         console.error("control role check failed", adminError);
       }
+      // Phase 4 (migration 0042): a non-admin refused at the hidden
+      // admin path is itself a security event (type
+      // 'admin_access_attempt', severity medium, source middleware).
+      // Fire-and-forget — logging must never delay or break the
+      // redirect. Nothing about the attempted path is logged (the
+      // path string stays out of the log), and no identifier beyond
+      // the signed-in user id, which log_security_event records as
+      // auth.uid(). A tampered client cannot reach this code path —
+      // it runs server-side in the middleware.
+      try {
+        void supabase
+          .rpc("log_security_event", {
+            p_event_type: "admin_access_attempt",
+            p_details: {},
+            p_severity: "medium",
+            p_source: "middleware",
+          })
+          .then(
+            () => undefined,
+            () => undefined
+          );
+      } catch {
+        // Logging must never break the refusal.
+      }
       return NextResponse.redirect(new URL("/chats", request.url));
     }
 
@@ -239,6 +296,38 @@ export async function authMiddleware(request: NextRequest) {
     const redirectUrl = new URL("/login", request.url);
     redirectUrl.searchParams.set("redirectTo", path);
     return NextResponse.redirect(redirectUrl);
+  }
+
+  // Phase 5 — maintenance mode (migration 0043, platform_settings
+  // maintenance_mode). When it is on, signed-in non-admin users are
+  // sent to /maintenance; admins still enter the admin panel. The
+  // check reads the flag through get_maintenance_mode() (0043's
+  // narrow SECURITY DEFINER RPC — it returns ONLY this boolean, so
+  // the middleware never touches the general settings getter, which
+  // is deliberately ungranted to clients). Fail OPEN on an RPC error:
+  // a setting that cannot be read must not lock every user out, and
+  // the admin panel guard above still holds either way. The control path
+  // is exempt here — its own guard already refused non-admins, and
+  // admins must reach the panel during maintenance. One extra RPC per
+  // authenticated protected request, only while the setting is read;
+  // the is_admin call runs only when maintenance is actually on.
+  if (
+    user &&
+    !isPublicRoute &&
+    path !== "/maintenance" &&
+    !(path === CONTROL_PATH || path.startsWith(CONTROL_PATH + "/"))
+  ) {
+    const { data: maintenanceOn, error: maintenanceError } = await supabase.rpc(
+      "get_maintenance_mode",
+    );
+    if (!maintenanceError && maintenanceOn === true) {
+      const { data: isAdmin, error: adminError } = await supabase.rpc("is_admin", {
+        p_user: user.id,
+      });
+      if (!adminError && !isAdmin) {
+        return NextResponse.redirect(new URL("/maintenance", request.url));
+      }
+    }
   }
 
   // Redirect logged-in users away from auth pages — and from the

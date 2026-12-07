@@ -38,9 +38,40 @@ export default async function ControlLayout({ children }: { children: React.Reac
     redirect("/chats");
   }
 
+  // COORDINATOR FIX (2026-12-07): nav queue badges. Phase 2 built the
+  // optional `counts` prop on ControlNav and Phase 5 added the three
+  // counts to admin_home_counts (0043), but neither phase wired the
+  // layout to fetch them — the badges never showed. Fetch here (one
+  // cheap aggregate call per admin navigation) and pass them through.
+  // Any failure leaves the badges hidden; it never blocks the panel.
+  let counts:
+    | { pendingVerifications?: number; pendingReports?: number; criticalEvents?: number }
+    | undefined;
+  try {
+    const { data: homeCounts } = await (supabase as any).rpc("admin_home_counts", {
+      p_tz: "Africa/Lagos",
+    });
+    if (homeCounts && homeCounts.ok === true) {
+      counts = {
+        pendingVerifications:
+          typeof homeCounts.pending_verifications === "number"
+            ? homeCounts.pending_verifications
+            : undefined,
+        pendingReports:
+          typeof homeCounts.pending_reports === "number" ? homeCounts.pending_reports : undefined,
+        criticalEvents:
+          typeof homeCounts.critical_events_today === "number"
+            ? homeCounts.critical_events_today
+            : undefined,
+      };
+    }
+  } catch {
+    counts = undefined;
+  }
+
   return (
     <div className="app-surface md:flex md:h-dvh md:w-full">
-      <ControlNav />
+      <ControlNav counts={counts} />
       <main className="md:flex-1 md:min-w-0 md:h-dvh md:overflow-y-auto">{children}</main>
     </div>
   );

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Share2, Pencil, ShieldCheck, Bookmark, Settings, LayoutGrid, User, Image as ImageIcon } from "lucide-react";
+import { ChevronLeft, ChevronRight, Share2, Pencil, ShieldCheck, BadgeCheck, Bookmark, Settings, LayoutGrid, User, Image as ImageIcon } from "lucide-react";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { ShareProfileSheet } from "@/components/profile/ShareProfileSheet";
@@ -243,6 +243,11 @@ export default function ProfilePage() {
             <div className="px-4 pt-5">
               <div className="glass-card rounded-[24px] overflow-hidden">
                 <SettingsRow icon={ShieldCheck} label="Security Center" desc="Manage your account security" onClick={() => router.push("/settings/security")} />
+                <div className="mx-4" style={{ height: 1, background: "var(--color-gray-2)" }} />
+                {/* Phase 3 — verification request. Only on the user's OWN
+                    profile: the request screen shows the evidence list,
+                    the 7-day review time, and the user's own requests. */}
+                <SettingsRow icon={BadgeCheck} label="Request verification" desc={profile.is_verified ? "You are verified" : "Apply for the Blue Verified badge"} onClick={() => router.push("/profile/verification")} />
                 <div className="mx-4" style={{ height: 1, background: "var(--color-gray-2)" }} />
                 <SettingsRow icon={Bookmark} label="Saved Messages" desc="Messages you saved" onClick={handleMessageSelf} />
                 <div className="mx-4" style={{ height: 1, background: "var(--color-gray-2)" }} />

@@ -8,9 +8,15 @@
  * a time (Overview + Users in Phase 2, Verification in Phase 3, Safety
  * + Reports in Phase 4, Audit Log + Settings in Phase 5).
  *
- * "Back to Chats" is always present: the admin is one tap from the app.
- * No badge counts, no fake numbers — a count that is not real yet is
- * not shown at all.
+ * Count badges (Phase 2): the nav takes an optional `counts` prop
+ * from the admin_home_counts response — pending verifications,
+ * pending reports, critical events. A badge shows ONLY when its field
+ * is present and greater than zero. Phase 5 adds those fields to
+ * admin_home_counts in 0043 and wires the prop from the layout;
+ * until then the prop is absent and every badge stays hidden — the
+ * nav never crashes on missing fields and never shows a count that
+ * is not real. "Back to Chats" is always present: the admin is one
+ * tap from the app.
  */
 "use client";
 
@@ -28,17 +34,42 @@ import {
   ShieldCheck,
 } from "lucide-react";
 
-const SECTIONS = [
+/** Queue counts from admin_home_counts — all optional until Phase 5 adds them in 0043. */
+export interface ControlNavCounts {
+  pendingVerifications?: number;
+  pendingReports?: number;
+  criticalEvents?: number;
+}
+
+const SECTIONS: {
+  href: string;
+  label: string;
+  icon: typeof LayoutDashboard;
+  badgeKey?: keyof ControlNavCounts;
+}[] = [
   { href: "/tgqqwxsuw6ymonp9", label: "Overview", icon: LayoutDashboard },
   { href: "/tgqqwxsuw6ymonp9/users", label: "Users", icon: Users },
-  { href: "/tgqqwxsuw6ymonp9/verification", label: "Verification", icon: BadgeCheck },
-  { href: "/tgqqwxsuw6ymonp9/safety", label: "Safety", icon: ShieldAlert },
-  { href: "/tgqqwxsuw6ymonp9/reports", label: "Reports", icon: Flag },
+  { href: "/tgqqwxsuw6ymonp9/verification", label: "Verification", icon: BadgeCheck, badgeKey: "pendingVerifications" },
+  { href: "/tgqqwxsuw6ymonp9/safety", label: "Safety", icon: ShieldAlert, badgeKey: "criticalEvents" },
+  { href: "/tgqqwxsuw6ymonp9/reports", label: "Reports", icon: Flag, badgeKey: "pendingReports" },
   { href: "/tgqqwxsuw6ymonp9/audit", label: "Audit Log", icon: ScrollText },
   { href: "/tgqqwxsuw6ymonp9/settings", label: "Settings", icon: Settings },
 ];
 
-export function ControlNav() {
+/** A count badge — rendered only when the count is a number above zero. */
+function CountBadge({ count }: { count: number | undefined }) {
+  if (typeof count !== "number" || count <= 0) return null;
+  return (
+    <span
+      className="ml-auto px-2 py-0.5 rounded-full text-caption font-bold flex-shrink-0"
+      style={{ background: "var(--color-blue)", color: "var(--color-white)" }}
+    >
+      {count > 99 ? "99+" : count}
+    </span>
+  );
+}
+
+export function ControlNav({ counts }: { counts?: ControlNavCounts }) {
   const pathname = usePathname();
 
   const linkStyle = (active: boolean) =>
@@ -71,7 +102,7 @@ export function ControlNav() {
         </div>
 
         <nav className="space-y-1 flex-1">
-          {SECTIONS.map(({ href, label, icon: Icon }) => {
+          {SECTIONS.map(({ href, label, icon: Icon, badgeKey }) => {
             const active = href === "/tgqqwxsuw6ymonp9" ? pathname === "/tgqqwxsuw6ymonp9" : pathname === href;
             return (
               <Link
@@ -87,6 +118,7 @@ export function ControlNav() {
                   strokeWidth={1.8}
                 />
                 {label}
+                <CountBadge count={badgeKey ? counts?.[badgeKey] : undefined} />
               </Link>
             );
           })}
@@ -118,14 +150,15 @@ export function ControlNav() {
           </Link>
         </div>
         <nav className="flex gap-1 px-3 pb-3 overflow-x-auto">
-          {SECTIONS.map(({ href, label }) => {
+          {SECTIONS.map(({ href, label, badgeKey }) => {
             const active = href === "/tgqqwxsuw6ymonp9" ? pathname === "/tgqqwxsuw6ymonp9" : pathname === href;
+            const badgeCount = badgeKey ? counts?.[badgeKey] : undefined;
             return (
               <Link
                 key={href}
                 href={href}
                 aria-current={active ? "page" : undefined}
-                className="pressable px-3 py-2 rounded-full text-caption font-semibold whitespace-nowrap flex-shrink-0"
+                className="pressable px-3 py-2 rounded-full text-caption font-semibold whitespace-nowrap flex-shrink-0 flex items-center gap-1.5"
                 style={
                   active
                     ? { background: "rgba(0,122,255,0.12)", color: "var(--color-blue)" }
@@ -133,6 +166,14 @@ export function ControlNav() {
                 }
               >
                 {label}
+                {typeof badgeCount === "number" && badgeCount > 0 ? (
+                  <span
+                    className="px-1.5 py-0.5 rounded-full text-caption font-bold"
+                    style={{ background: "var(--color-blue)", color: "var(--color-white)" }}
+                  >
+                    {badgeCount > 99 ? "99+" : badgeCount}
+                  </span>
+                ) : null}
               </Link>
             );
           })}

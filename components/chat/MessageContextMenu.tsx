@@ -41,9 +41,11 @@ interface MessageContextMenuProps {
   onForward: () => void;
   onEdit: () => void;
   onDelete: () => void;
+  /** Report this message's sender (Phase 4). Only for messages from someone else. */
+  onReport?: () => void;
 }
 
-export function MessageContextMenu({ isMine, text, readers, readersLoading = false, currentUserId, showSeenBy = true, anchor = null, onClose, onReact, onReply, onForward, onEdit, onDelete }: MessageContextMenuProps) {
+export function MessageContextMenu({ isMine, text, readers, readersLoading = false, currentUserId, showSeenBy = true, anchor = null, onClose, onReact, onReply, onForward, onEdit, onDelete, onReport }: MessageContextMenuProps) {
   const [copied, setCopied] = useState(false);
   // v1.10.0 — desktop popover position, measured after mount so the
   // menu never runs off the bottom or the side of the screen. It
@@ -85,6 +87,9 @@ export function MessageContextMenu({ isMine, text, readers, readersLoading = fal
     { icon: copied ? CheckIcon : CopyIcon, label: copied ? "Copied" : "Copy", onClick: handleCopy },
     ...(isMine ? [{ icon: EditIcon, label: "Edit", onClick: onEdit }] : []),
     ...(isMine ? [{ icon: TrashIcon, label: "Delete", onClick: onDelete, danger: true }] : []),
+    // Phase 4 — report the sender. Only on someone else's message:
+    // reporting your own message makes no sense.
+    ...(!isMine && onReport ? [{ icon: FlagIcon, label: "Report", onClick: onReport, danger: true }] : []),
   ];
 
   // v1.9.0 — the body is shared by the phone bottom sheet and the
@@ -209,4 +214,7 @@ function EditIcon({ color }: { color: string }) {
 }
 function TrashIcon({ color }: { color: string }) {
   return <svg {...iconProps(color)}><polyline points="3 6 5 6 21 6" /><path d="M19 6l-1 14H6L5 6" /><path d="M10 11v6M14 11v6" /></svg>;
+}
+function FlagIcon({ color }: { color: string }) {
+  return <svg {...iconProps(color)}><path d="M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1z" /><line x1="4" y1="22" x2="4" y2="15" /></svg>;
 }

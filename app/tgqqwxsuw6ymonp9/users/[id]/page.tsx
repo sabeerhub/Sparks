@@ -1,0 +1,405 @@
+/**
+ * app/tgqqwxsuw6ymonp9/users/[id]/page.tsx — User detail (Phase 2).
+ * ─────────────────────────────────────────────────────────────────────────
+ * Public profile + account status + counts + warnings + security events
+ * (last 20) + upheld-report history. Actions: Warn, Suspend, Ban,
+ * Unban, Revoke sessions — each with a reason, each writing an audit
+ * row server-side. The sensitive four (Suspend, Ban, Unban, Revoke)
+ * ask for the current password first: the page re-authenticates, then
+ * calls the RPC, which also checks server-side that the sign-in is
+ * less than 10 minutes old.
+ *
+ * Report history comes from Phase 4's admin_get_user_reports (0041).
+ * Until that RPC exists the section shows "Report history
+ * unavailable" instead of failing the page.
+ *
+ * Never shown here: date of birth, email, tokens, message content.
+ */
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { AdminTable } from "@/components/control/AdminTable";
+import { ConfirmDialog } from "@/components/control/ConfirmDialog";
+import { Button } from "@/components/ui/Button";
+import { Input } from "@/components/ui/Input";
+import { getInitials } from "@/utils/helpers";
+import {
+  banAdminUser,
+  getAdminUser,
+  getAdminUserReports,
+  reauthenticateAdmin,
+  revokeAdminUserSessions,
+  suspendAdminUser,
+  unbanAdminUser,
+  warnAdminUser,
+  type AdminUserDetail,
+} from "@/services/admin-users-service";
+import type { AdminUserReports } from "@/types";
+
+type ActionKey = "warn" | "suspend" | "ban" | "unban" | "revoke";
+
+const ACTIONS: Record<
+  ActionKey,
+  {
+    title: string;
+    confirmLabel: string;
+    sensitive: boolean;
+    describe: string;
+    run: (userId: string, reason: string) => Promise<string>;
+  }
+> = {
+  warn: {
+    title: "Warn user",
+    confirmLabel: "Warn user",
+    sensitive: false,
+    describe: "send a warning to this user",
+    run: async (userId, reason) => {
+      const result = await warnAdminUser(userId, reason);
+      return `Warning recorded (id ${result.warning_id.slice(0, 8)}). The user was notified.`;
+    },
+  },
+  suspend: {
+    title: "Suspend user",
+    confirmLabel: "Suspend user",
+    sensitive: true,
+    describe: "suspend this user (they can still log in and read, but cannot send, call or request)",
+    run: async (userId, reason) => {
+      await suspendAdminUser(userId, reason);
+      return "User suspended.";
+    },
+  },
+  ban: {
+    title: "Ban user",
+    confirmLabel: "Ban user",
+    sensitive: true,
+    describe: "ban this user and revoke all of their sessions",
+    run: async (userId, reason) => {
+      const result = await banAdminUser(userId, reason);
+      return `User banned. ${result.sessions_revoked} session(s) revoked. No data was deleted.`;
+    },
+  },
+  unban: {
+    title: "Lift ban / suspension",
+    confirmLabel: "Lift ban",
+    sensitive: true,
+    describe: "set this user's account back to active",
+    run: async (userId, reason) => {
+      await unbanAdminUser(userId, reason);
+      return "Account set back to active.";
+    },
+  },
+  revoke: {
+    title: "Revoke sessions",
+    confirmLabel: "Revoke sessions",
+    sensitive: true,
+    describe: "revoke all of this user's sessions (their devices will be signed out)",
+    run: async (userId, reason) => {
+      const result = await revokeAdminUserSessions(userId, reason);
+      return `${result.sessions_revoked} session(s) revoked.`;
+    },
+  },
+};
+
+function formatDate(iso: string | null): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleDateString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+  });
+}
+
+function formatDateTime(iso: string | null): string {
+  if (!iso) return "—";
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return iso;
+  return date.toLocaleString(undefined, {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+export default function ControlUserDetailPage({ params }: { params: { id: string } }) {
+  const userId = params.id;
+  const [user, setUser] = useState<AdminUserDetail | null>(null);
+  // null = report history unavailable (Phase 4's RPC does not exist
+  // yet); an empty history object means "no upheld reports".
+  const [reports, setReports] = useState<AdminUserReports | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const [reason, setReason] = useState("");
+  const [password, setPassword] = useState("");
+  const [pendingAction, setPendingAction] = useState<ActionKey | null>(null);
+  const [acting, setActing] = useState(false);
+  const [result, setResult] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      const [detail, history] = await Promise.all([
+        getAdminUser(userId),
+        getAdminUserReports(userId),
+      ]);
+      setUser(detail);
+      setReports(history);
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Couldn't load this user. Please try again.");
+    } finally {
+      setLoading(false);
+    }
+  }, [userId]);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const confirmAction = async () => {
+    if (!pendingAction || !user) return;
+    const action = ACTIONS[pendingAction];
+    const trimmedReason = reason.trim();
+    if (!trimmedReason) {
+      setResult({ kind: "error", text: "Give a reason first — every action is recorded with its reason." });
+      setPendingAction(null);
+      return;
+    }
+    setActing(true);
+    setResult(null);
+    try {
+      if (action.sensitive) {
+        // Password re-auth first (the T8 pattern): a fresh sign-in
+        // is what makes the server-side 10-minute check pass.
+        await reauthenticateAdmin(password);
+      }
+      const message = await action.run(user.id, trimmedReason);
+      setResult({ kind: "ok", text: message });
+      setPassword("");
+      setPendingAction(null);
+      await load();
+    } catch (err) {
+      setResult({
+        kind: "error",
+        text: err instanceof Error ? err.message : "Couldn't complete this action. Please try again.",
+      });
+      setPendingAction(null);
+    } finally {
+      setActing(false);
+    }
+  };
+
+  return (
+    <div className="px-4 py-6 md:px-8 md:py-8 max-w-[960px]">
+      {loading ? (
+        <p className="text-body mt-6" style={{ color: "var(--color-gray-1)" }}>
+          Loading user…
+        </p>
+      ) : error ? (
+        <div className="glass-card rounded-[28px] px-5 py-6 mt-4">
+          <p className="text-body font-medium" style={{ color: "var(--color-red)" }}>
+            {error}
+          </p>
+          <div className="mt-4">
+            <Button variant="secondary" size="md" onClick={load}>
+              Try again
+            </Button>
+          </div>
+        </div>
+      ) : user ? (
+        <>
+          <div className="flex items-center gap-4">
+            <div
+              className="w-16 h-16 rounded-full flex items-center justify-center flex-shrink-0 text-title font-bold"
+              style={{ background: "var(--color-gray-2)", color: "var(--color-black)" }}
+            >
+              {getInitials(user.full_name)}
+            </div>
+            <div>
+              <h2 className="text-title font-bold" style={{ color: "var(--color-black)" }}>
+                {user.full_name}
+              </h2>
+              <p className="text-body" style={{ color: "var(--color-gray-1)" }}>
+                @{user.username}
+                {user.is_verified ? " · Verified" : ""}
+                {user.is_premium ? " · Premium" : ""}
+              </p>
+            </div>
+          </div>
+
+          <div className="glass-card rounded-[28px] px-5 py-6 mt-6">
+            <h3 className="text-body font-bold" style={{ color: "var(--color-black)" }}>
+              Profile
+            </h3>
+            <p className="text-body mt-2" style={{ color: "var(--color-gray-1)" }}>
+              {user.bio ?? "No bio."}
+            </p>
+            <p className="text-body mt-1" style={{ color: "var(--color-gray-1)" }}>
+              {user.location ? `Location: ${user.location}` : "No location given."} Joined{" "}
+              {formatDate(user.created_at)}.
+            </p>
+            <p className="text-body mt-3" style={{ color: "var(--color-black)" }}>
+              Chats: {user.chats_count} · Messages sent: {user.messages_sent} · Calls:{" "}
+              {user.calls_count} · Spark points: Unavailable
+            </p>
+          </div>
+
+          <div className="glass-card rounded-[28px] px-5 py-6 mt-4">
+            <h3 className="text-body font-bold" style={{ color: "var(--color-black)" }}>
+              Account status: {user.account_status}
+            </h3>
+            <p className="text-body mt-2" style={{ color: "var(--color-gray-1)" }}>
+              {user.status_reason
+                ? `Reason: ${user.status_reason}`
+                : "No status reason recorded."}
+            </p>
+            <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>
+              {user.status_changed_at
+                ? `Last changed ${formatDateTime(user.status_changed_at)}.`
+                : "Status never changed."}
+            </p>
+          </div>
+
+          <div className="glass-card rounded-[28px] px-5 py-6 mt-4">
+            <h3 className="text-body font-bold" style={{ color: "var(--color-black)" }}>
+              Warnings ({user.warnings.length})
+            </h3>
+            <div className="mt-3">
+              <AdminTable
+                columns={["Reason", "Warned by", "Date", "Acknowledged"]}
+                rows={user.warnings.map((warning) => [
+                  warning.reason,
+                  warning.warned_by_username ?? "—",
+                  formatDate(warning.created_at),
+                  warning.acknowledged_at ? formatDate(warning.acknowledged_at) : "Not yet",
+                ])}
+                emptyText="No warnings for this user."
+              />
+            </div>
+          </div>
+
+          <div className="glass-card rounded-[28px] px-5 py-6 mt-4">
+            <h3 className="text-body font-bold" style={{ color: "var(--color-black)" }}>
+              Upheld reports {reports ? `(${reports.upheld_reports_count})` : ""}
+            </h3>
+            {reports === null ? (
+              <p className="text-body mt-2" style={{ color: "var(--color-gray-1)" }}>
+                Report history unavailable — the moderation system records it in a
+                later phase.
+              </p>
+            ) : (
+              <div className="mt-3">
+                <AdminTable
+                  columns={["Category", "Status", "Resolution", "Date"]}
+                  rows={reports.reports.map((report) => [
+                    report.category,
+                    report.status,
+                    report.resolution ?? "—",
+                    formatDate(report.created_at),
+                  ])}
+                  emptyText="No upheld reports for this user."
+                />
+              </div>
+            )}
+          </div>
+
+          <div className="glass-card rounded-[28px] px-5 py-6 mt-4">
+            <h3 className="text-body font-bold" style={{ color: "var(--color-black)" }}>
+              Security events (last 20)
+            </h3>
+            <div className="mt-3">
+              <AdminTable
+                columns={["Event", "Date"]}
+                rows={user.security_events.map((event) => [
+                  event.event_type,
+                  formatDateTime(event.created_at),
+                ])}
+                emptyText="No security events for this user."
+              />
+            </div>
+          </div>
+
+          <div className="glass-card rounded-[28px] px-5 py-6 mt-4">
+            <h3 className="text-body font-bold" style={{ color: "var(--color-black)" }}>
+              Actions
+            </h3>
+            <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>
+              Every action needs a reason and is written to the audit log. Suspend,
+              Ban, Lift ban and Revoke sessions also need your current password — a
+              fresh sign-in within the last 10 minutes. After signing in again with
+              your password you will be asked for your authenticator code again when
+              you move to another page.
+            </p>
+            <div className="mt-4 space-y-3">
+              <Input
+                label="Reason"
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+                placeholder="Why is this action needed?"
+              />
+              <Input
+                label="Current password (for Suspend, Ban, Lift ban, Revoke sessions)"
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder="Your current password"
+                type="password"
+                autoComplete="current-password"
+              />
+            </div>
+            {result ? (
+              <p
+                className="text-body mt-4 font-medium"
+                style={{
+                  color: result.kind === "ok" ? "var(--color-blue)" : "var(--color-red)",
+                }}
+              >
+                {result.text}
+              </p>
+            ) : null}
+            <div className="flex flex-wrap gap-2 mt-4">
+              <Button size="md" variant="secondary" onClick={() => setPendingAction("warn")}>
+                Warn
+              </Button>
+              <Button size="md" variant="secondary" onClick={() => setPendingAction("suspend")}>
+                Suspend
+              </Button>
+              <Button size="md" variant="secondary" onClick={() => setPendingAction("ban")}>
+                Ban
+              </Button>
+              <Button size="md" variant="secondary" onClick={() => setPendingAction("unban")}>
+                Lift ban
+              </Button>
+              <Button size="md" variant="secondary" onClick={() => setPendingAction("revoke")}>
+                Revoke sessions
+              </Button>
+            </div>
+          </div>
+        </>
+      ) : null}
+
+      <ConfirmDialog
+        open={pendingAction !== null}
+        title={pendingAction ? ACTIONS[pendingAction].title : ""}
+        message={
+          pendingAction && user
+            ? `This will ${ACTIONS[pendingAction].describe} — ${user.full_name} (@${user.username}). Reason: ${reason.trim() || "(no reason given yet)"}`
+            : ""
+        }
+        confirmLabel={pendingAction ? ACTIONS[pendingAction].confirmLabel : "Confirm"}
+        onConfirm={confirmAction}
+        onCancel={() => {
+          if (!acting) setPendingAction(null);
+        }}
+      />
+      {acting ? (
+        <p className="text-body mt-4" style={{ color: "var(--color-gray-1)" }}>
+          Working…
+        </p>
+      ) : null}
+    </div>
+  );
+}

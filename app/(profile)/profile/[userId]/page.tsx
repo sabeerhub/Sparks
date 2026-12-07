@@ -18,9 +18,10 @@
 
 import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ChevronLeft, Share2, Pencil, Phone, Video, LayoutGrid, User, Image as ImageIcon, Ban, X, MoreHorizontal, Info } from "lucide-react";
+import { ChevronLeft, Share2, Pencil, Phone, Video, LayoutGrid, User, Image as ImageIcon, Ban, X, MoreHorizontal, Info, Flag } from "lucide-react";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { ShareProfileSheet } from "@/components/profile/ShareProfileSheet";
+import { ReportSheet } from "@/components/report/ReportSheet";
 import { TikTokProfileHeader } from "@/components/profile/TikTokProfileHeader";
 import { SparkRequestButton } from "@/components/spark/SparkRequestButton";
 import { ImageViewer, type ViewerImage } from "@/components/chat/ImageViewer";
@@ -106,6 +107,7 @@ export default function PublicProfilePage() {
   const [mediaItems, setMediaItems] = useState<{ id: string; mediaPath: string; url: string; senderId: string; createdAt: string; fileName: string }[]>([]);
   const [mediaLoading, setMediaLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [blocked, setBlocked] = useState(false);
   const [blockArmed, setBlockArmed] = useState(false);
@@ -274,6 +276,19 @@ export default function PublicProfilePage() {
         </button>
         {!isSelf && (
           <>
+            <div className="ml-[60px]" style={{ height: 1, background: "var(--hairline)" }} />
+            <button
+              type="button"
+              onClick={() => { setMenuOpen(false); setReportOpen(true); }}
+              className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left"
+            >
+              <span className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: "rgba(255,59,48,0.12)" }}>
+                <Flag size={16} color="#FF3B30" strokeWidth={1.8} />
+              </span>
+              <span className="text-body font-medium" style={{ color: "#FF3B30" }}>
+                Report user
+              </span>
+            </button>
             <div className="ml-[60px]" style={{ height: 1, background: "var(--hairline)" }} />
             <button
               type="button"
@@ -670,6 +685,14 @@ export default function PublicProfilePage() {
           </div>
         </div>
       )}
+
+      {/* Report sheet — Phase 4: file a report about this user. */}
+      <ReportSheet
+        open={reportOpen}
+        targetUserId={userId}
+        targetName={nickname || profile.full_name}
+        onClose={() => setReportOpen(false)}
+      />
     </div>
   );
 }

@@ -28,6 +28,7 @@ import { MessageBubble } from "@/components/chat/MessageBubble";
 import { MessageComposer } from "@/components/chat/MessageComposer";
 import { TypingIndicator } from "@/components/chat/TypingIndicator";
 import { ForwardSheet } from "@/components/chat/ForwardSheet";
+import { ReportSheet } from "@/components/report/ReportSheet";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useChat } from "@/hooks/useChat";
 import { usePresence, useProfilePresence, useReceiptUpdates } from "@/hooks/useRealtime";
@@ -98,6 +99,8 @@ export default function ChatThreadPage() {
   const [searchCapped, setSearchCapped] = useState(false);
   // Forward (v1.5.1): the message the ForwardSheet is sending on.
   const [forwardTarget, setForwardTarget] = useState<DecryptedMessage | null>(null);
+  // Phase 4 — the message being reported (long-press menu → Report).
+  const [reportTarget, setReportTarget] = useState<DecryptedMessage | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const nearBottomRef = useRef(true);
   const messageRefs = useRef(new Map<string, HTMLDivElement>());
@@ -593,6 +596,13 @@ export default function ChatThreadPage() {
                   onRemoveReaction={() => handleRemoveReaction(m.id)}
                   onReply={() => setReplyTo(m.id)}
                   onForward={() => setForwardTarget(m)}
+                  // Phase 4 — report the sender. Only on the other
+                  // person's messages, and never in a self-chat.
+                  onReport={
+                    !isMine && !isSelfChat
+                      ? () => setReportTarget(m)
+                      : undefined
+                  }
                   highlight={isSearching ? searchQuery.trim() : ""}
                   isSearchMatch={isSearching && matchPosition === searchIndex}
                   hideSeenBy={isSelfChat}
@@ -656,6 +666,18 @@ export default function ChatThreadPage() {
 
       {forwardTarget && (
         <ForwardSheet message={forwardTarget} onClose={() => setForwardTarget(null)} />
+      )}
+
+      {/* Phase 4 — report the other user about this message. */}
+      {reportTarget && otherUser && (
+        <ReportSheet
+          open={reportTarget !== null}
+          targetUserId={otherUser.id}
+          targetName={otherUser.full_name}
+          messageId={reportTarget.id}
+          messageText={reportTarget.text}
+          onClose={() => setReportTarget(null)}
+        />
       )}
       </div>
     </div>
