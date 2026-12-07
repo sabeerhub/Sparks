@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!--
+    Sparks app icon — the mark (v6.0).
+    "Diamond", redrawn from the owner's pick — Flaticon diamond
+    11387991 — as Sparks' own SVG. The Flaticon FILE is not
+    shipped; this is our own drawing of the same classic cut,
+    measured from the reference (same as the verified badge).
+    Geometry, 512 grid: a wide crown split into 3 facets (left,
+    centre, right) by clean white gaps; a pavilion split into 3
+    facets (left, centre triangle, right) by clean white gaps;
+    THREE short shine rays above the crown (centre one tallest);
+    a short horizontal base line under the bottom point. The
+    shine rays and the base line are part of the mark — they are
+    what make it read as a diamond instantly.
+    Colour (owner's rule): the diamond is Sparks blue #007AFF on
+    a WHITE rounded-square tile (rx=112, ~22%, iOS proportion) —
+    the blue diamond on white is the look. Not a white diamond
+    on blue (v5.0 and earlier were flipped).
+    Facets are separate blue shapes with white gaps between them
+    (the gaps are background showing through, drawn as white
+    strokes), exactly like the reference: crown gaps slant from
+    the table corners down to the girdle at thirds (205/306 at
+    the top, 191/320 at the girdle); pavilion gaps run from those
+    girdle points down to the bottom point.
+    No face, no character, no eyes, no smile — the v3.0 "Wisp"
+    creature is gone (a face on the icon reads as scary). No
+    letter, no text, no 4-point spark star (Gemini), no bolt,
+    no Apple bubble. It does not depend on the name "Sparks",
+    so it still works if the name changes.
+    The SVG keeps the rounded squircle: it is the favicon mark.
+    The generated PNGs (app/icon.tsx, app/apple-icon.tsx) draw
+    the same diamond on a full-bleed white tile — maskable and
+    Apple-touch icons must be opaque to the edges.
+  -->
+  <rect x="0" y="0" width="512" height="512" rx="112" fill="#FFFFFF"/>
+  <!-- Crown: 3 facets (left, centre, right), gaps carved below -->
+  <path fill="#007AFF" d="M143 154 L368 154 L401 231 L110 231 Z"/>
+  <!-- Pavilion: 3 facets (left, centre triangle, right) -->
+  <path fill="#007AFF" d="M110 241 L401 241 L256 400 Z"/>
+  <!-- Facet gaps (white, stroke 10, butt caps so they end flush) -->
+  <g stroke="#FFFFFF" stroke-width="10" fill="none">
+    <path d="M205 154 L191 231"/>
+    <path d="M306 154 L320 231"/>
+    <path d="M191 241 L256 400"/>
+    <path d="M320 241 L256 400"/>
+  </g>
+  <!-- Shine rays (blue, stroke 8, round caps; centre tallest) -->
+  <g stroke="#007AFF" stroke-width="8" stroke-linecap="round" fill="none">
+    <path d="M210 110 L216 128"/>
+    <path d="M256 106 L256 132"/>
+    <path d="M301 110 L295 128"/>
+  </g>
+  <!-- Base line under the bottom point (blue, stroke 8) -->
+  <path d="M187 405 L324 405" stroke="#007AFF" stroke-width="8" stroke-linecap="round" fill="none"/>
+</svg>

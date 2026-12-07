@@ -7,6 +7,40 @@ import { THEME_INIT_SCRIPT } from "@/lib/theme";
 export const metadata: Metadata = {
   title: "Sparks",
   description: "Private, secure, real-time messaging.",
+  // App icon (v6.0): "Diamond" — redrawn from the owner's pick,
+  // Flaticon diamond 11387991, as Sparks' own drawing (the
+  // Flaticon file is NOT shipped — same as the verified badge).
+  // A wide crown split into 3 facets, a pavilion split into 3
+  // facets, THREE short shine rays above the crown (centre one
+  // tallest), and a short base line under the bottom point. The
+  // rays and the base line are part of the mark — they are what
+  // make it read as a diamond instantly. COLOUR (owner's rule):
+  // the diamond is Sparks blue #007AFF on a WHITE tile. No face,
+  // no character — the v3.0 "Wisp" creature is gone (a face on
+  // the icon reads as scary). No letter, no text, no
+  // star/flame/bolt/bubble — our own shape. It does not depend
+  // on the name "Sparks", so it still works if the name changes.
+  //
+  // Served by Next.js dynamic icons, not by files: app/icon.tsx
+  // (512x512 /icon), app/apple-icon.tsx (180x180
+  // /apple-icon) and app/manifest.ts (/manifest.webmanifest)
+  // draw the diamond in code and Vercel renders the PNGs at build
+  // time. That is the whole point — the repo is pushed with a
+  // text-only snapshot tool, so binary PNG/ICO files can never be
+  // pushed; the old raster icons (public/icon-512.png,
+  // icon-192.png, apple-touch-icon.png, favicon.ico) and
+  // public/manifest.json are gone for that reason. The source of
+  // truth is app/icon.svg (text, pushable). No icons/manifest
+  // block is declared here on purpose: the Next.js icon and
+  // manifest conventions add the links automatically.
+  // (v5.0 was the white diamond on blue, full facet pattern in
+  // thick blue lines — dropped by the owner's colour rule, the
+  // diamond must be blue on white; v4.0 was the single-girdle
+  // diamond — dropped, it did not look like a real diamond; v3.0
+  // was the Wisp creature — dropped, faces are scary on an icon;
+  // v2.0 was a bold geometric "S" — dropped, a letter is not a
+  // shape; v1.x was a four-point spark — dropped, it looked like
+  // Gemini's star.)
   openGraph: {
     title: "Sparks",
     description: "Private, secure, real-time messaging.",
@@ -39,6 +73,9 @@ export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   interactiveWidget: "resizes-content",
+  // Matches the app icon + manifest so the browser chrome and the
+  // installed-app splash carry the same Sparks blue.
+  themeColor: "#007AFF",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
