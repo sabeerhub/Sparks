@@ -496,7 +496,8 @@ export type SecurityEventType =
   | "policy_violation_repeat"
   | "upload_failed"
   | "call_abuse"
-  | "admin_rate_limit";
+  | "admin_rate_limit"
+  | "call_signal_refused";
 
 export type SecurityEventSeverity = "informational" | "low" | "medium" | "high" | "critical";
 export type SecurityEventStatus = "new" | "investigating" | "resolved" | "false_positive";

@@ -17,8 +17,10 @@
  *      and sends it. From here it's the standard offer/answer/ICE dance.
  *
  * Media never touches Supabase — only the SDP/ICE signaling messages do,
- * via ephemeral broadcast (see services/call-service.ts). Once connected,
- * audio/video flows directly peer-to-peer, encrypted by WebRTC itself.
+ * via the `call_signals` table (migration 0049): each message is a row
+ * the server checks for call participation before writing, delivered
+ * over a postgres_changes subscription. Once connected, audio/video
+ * flows directly peer-to-peer, encrypted by WebRTC itself.
  */
 "use client";
 
@@ -130,11 +132,15 @@ export function useCall() {
     setError(null);
   }, [cleanup]);
 
-  const setupPeerConnection = useCallback((channel: RealtimeChannel) => {
+  const setupPeerConnection = useCallback((callId: string) => {
     const pc = createPeerConnection();
 
     pc.onicecandidate = (event) => {
-      if (event.candidate) sendIceCandidate(channel, event.candidate.toJSON());
+      // A refused/dropped candidate is harmless — the peer
+      // connection's own state machine decides; the signal RPC
+      // refuses only when the call is over or the sender is not a
+      // participant, in which case there is no peer to reach.
+      if (event.candidate) sendIceCandidate(callId, event.candidate.toJSON()).catch(() => undefined);
     };
 
     pc.ontrack = (event) => {
@@ -228,7 +234,7 @@ export function useCall() {
       localStreamRef.current = stream;
       setLocalStream(stream);
 
-      const channel = subscribeToCallSignaling(call.id, {
+      const channel = await subscribeToCallSignaling(call.id, {
         onAnswer: async (sdp) => {
           const pc = pcRef.current;
           if (!pc) return;
@@ -248,13 +254,15 @@ export function useCall() {
           setPhase("connecting");
           const offer = await pc.createOffer();
           await pc.setLocalDescription(offer);
-          sendOffer(channel, offer);
+          // Best-effort: if the call ended between creating the offer
+          // and sending it, the signal is refused and dropped.
+          sendOffer(call.id, offer).catch(() => undefined);
         },
         onHangup: () => reset(),
       });
       channelRef.current = channel;
 
-      const pc = setupPeerConnection(channel);
+      const pc = setupPeerConnection(call.id);
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
 
       statusUnsubRef.current = subscribeToCallStatus(call.id, (updated) => {
@@ -318,7 +326,7 @@ export function useCall() {
       localStreamRef.current = stream;
       setLocalStream(stream);
 
-      const channel = subscribeToCallSignaling(incomingCall.call.id, {
+      const channel = await subscribeToCallSignaling(incomingCall.call.id, {
         onOffer: async (sdp) => {
           const pc = pcRef.current;
           if (!pc) return;
@@ -327,7 +335,8 @@ export function useCall() {
           pendingIceRef.current = [];
           const answer = await pc.createAnswer();
           await pc.setLocalDescription(answer);
-          sendAnswer(channel, answer);
+          // Best-effort, as in startCall's onReady above.
+          sendAnswer(incomingCall.call.id, answer).catch(() => undefined);
         },
         onIceCandidate: async (candidate) => {
           const pc = pcRef.current;
@@ -338,11 +347,11 @@ export function useCall() {
       });
       channelRef.current = channel;
 
-      const pc = setupPeerConnection(channel);
+      const pc = setupPeerConnection(incomingCall.call.id);
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
 
       await acceptCall(incomingCall.call.id);
-      sendReady(channel);
+      sendReady(incomingCall.call.id).catch(() => undefined);
 
       statusUnsubRef.current = subscribeToCallStatus(incomingCall.call.id, (updated) => {
         if (updated.status === "ended") reset();
@@ -360,7 +369,10 @@ export function useCall() {
   }, [incomingCall, reset]);
 
   const hangUp = useCallback(async () => {
-    if (channelRef.current) sendHangupSignal(channelRef.current);
+    // Best-effort: the hangup signal is a courtesy to the other side;
+    // endCall is the authoritative end. If the signal is refused
+    // (call already over), the call still ends below.
+    if (callId) sendHangupSignal(callId).catch(() => undefined);
     if (callId) await endCall(callId);
     reset();
   }, [callId, reset]);

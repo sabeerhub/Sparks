@@ -8,11 +8,14 @@
  *    ended) in the `calls` table, so history and missed-call notifications
  *    work (via a Postgres trigger — see migration).
  *
- * 2. WebRTC signaling — offer/answer/ICE candidates relayed through a
- *    per-call Supabase Realtime BROADCAST channel (not postgres_changes,
- *    and never written to a table). This is purely ephemeral message
- *    passing; actual audio/video never touches Supabase at all — that
- *    flows peer-to-peer once WebRTC negotiation completes.
+ * 2. WebRTC signaling — offer/answer/ICE candidates relayed through the
+ *    `call_signals` table (migration 0049) and delivered over a
+ *    postgres_changes subscription. Each message is one row, readable
+ *    only by the call's two participants (RLS), and sent only through
+ *    the `send_call_signal` RPC, which checks participation from the
+ *    `calls` row before writing. Actual audio/video never touches
+ *    Supabase at all — that flows peer-to-peer once WebRTC
+ *    negotiation completes.
  */
 
 import { createClient } from "@/lib/supabase";
@@ -195,7 +198,43 @@ export async function fetchCallHistory(limit = 50): Promise<CallHistoryItem[]> {
   });
 }
 
-// ─── WebRTC signaling (ephemeral broadcast — never persisted) ──────────────
+// ─── WebRTC signaling (call_signals table + postgres_changes) ──────────────
+//
+// T7 (migration 0049, 2026-12-07): signaling used to travel over a
+// Realtime BROADCAST channel named `call-signal:<callId>`. Broadcast
+// has no membership check — anyone who learned the id could join,
+// listen, and inject. The owner ruled that UUID secrecy is NOT
+// protection, so signaling now goes through the `call_signals` table
+// instead, and the database is the gate, exactly as it is for
+// messages:
+//   - READ: the table's RLS SELECT policy allows only the call's two
+//     participants, and Realtime applies that policy to the
+//     postgres_changes subscription below — a non-participant who
+//     subscribes anyway receives zero rows.
+//   - JOIN: the client calls `authorize_call_signaling` first. The
+//     RPC checks participation from the `calls` row and returns a
+//     refusal envelope (logged server-side) for a stranger. A
+//     tampered client that skips this call still receives nothing,
+//     because the subscription itself is RLS-filtered.
+//   - SEND: the `send_call_signal` RPC checks participation, call
+//     status, event, payload size, and a per-sender rate limit, and
+//     logs refusals to security_events. Direct inserts are blocked
+//     by the RLS INSERT policy as a backstop.
+// Rows are deleted when the call ends (trigger) and pruned after 1
+// hour (cron). Nothing about the call id is ever logged — the id is
+// still a secret by hygiene, but it is no longer the protection.
+// The sender also receives its own rows (postgres_changes has no
+// `self: false` equivalent), so rows from the current user are
+// ignored below.
+
+export interface CallSignalRow {
+  id: string;
+  call_id: string;
+  sender_id: string;
+  event: "offer" | "answer" | "ice-candidate" | "ready" | "hangup";
+  payload: Record<string, unknown>;
+  created_at: string;
+}
 
 export interface SignalingHandlers {
   onOffer?: (sdp: RTCSessionDescriptionInit) => void;
@@ -205,52 +244,84 @@ export interface SignalingHandlers {
   onReady?: () => void;
 }
 
-export function subscribeToCallSignaling(callId: string, handlers: SignalingHandlers): RealtimeChannel {
-  // T7 (Wave H): the call id is a SECRET. The channel name below
-  // (`call-signal:<callId>`) is the only barrier — Supabase Realtime
-  // broadcast has no membership check, so anyone who learns the id
-  // can join, listen, and inject. Never log callId (or this channel
-  // name), never put it in a URL, and never send it anywhere except
-  // this channel. Verified: no call id is logged or appears in any
-  // route in this codebase; the calls table RLS is what keeps
-  // outsiders from learning ids from the database.
-  const channel = supabase.channel(`call-signal:${callId}`, {
-    config: { broadcast: { self: false } },
-  });
-
-  if (handlers.onOffer) {
-    channel.on("broadcast", { event: "offer" }, ({ payload }) => handlers.onOffer!(payload.sdp));
-  }
-  if (handlers.onAnswer) {
-    channel.on("broadcast", { event: "answer" }, ({ payload }) => handlers.onAnswer!(payload.sdp));
-  }
-  if (handlers.onIceCandidate) {
-    channel.on("broadcast", { event: "ice-candidate" }, ({ payload }) => handlers.onIceCandidate!(payload.candidate));
-  }
-  if (handlers.onReady) {
-    channel.on("broadcast", { event: "ready" }, () => handlers.onReady!());
-  }
-  if (handlers.onHangup) {
-    channel.on("broadcast", { event: "hangup" }, () => handlers.onHangup!());
+export async function subscribeToCallSignaling(callId: string, handlers: SignalingHandlers): Promise<RealtimeChannel> {
+  // Join gate first: a non-participant is refused here, before any
+  // channel exists, and the refusal is logged server-side. Throws
+  // with the plain-words message; callers (hooks/useCall) treat it
+  // like any other call-setup failure.
+  const { data: authData, error: authError } = await (supabase as any).rpc(
+    "authorize_call_signaling",
+    { p_call_id: callId },
+  );
+  const envelope = authData as { ok?: boolean; message?: string } | null;
+  if (authError) throw authError;
+  if (envelope && typeof envelope === "object" && envelope.ok === false) {
+    throw new Error(envelope.message ?? "You cannot join this call");
   }
 
-  channel.subscribe();
+  const { data: { user } } = await supabase.auth.getUser();
+  // The authorize call above already required a session, so this
+  // cannot realistically be null — but without an id the own-row
+  // filter below cannot work, and processing your own offer as an
+  // incoming one would break the peer connection. Fail closed.
+  if (!user) throw new Error("Not authenticated");
+  const myId = user.id;
+
+  const channel = supabase
+    .channel(`call-signals:${callId}`)
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "call_signals", filter: `call_id=eq.${callId}` },
+      (payload) => {
+        const row = payload.new as CallSignalRow;
+        // Own rows come back too — ignore them.
+        if (myId && row.sender_id === myId) return;
+        if (row.event === "offer" && handlers.onOffer) {
+          handlers.onOffer((row.payload as { sdp: RTCSessionDescriptionInit }).sdp);
+        } else if (row.event === "answer" && handlers.onAnswer) {
+          handlers.onAnswer((row.payload as { sdp: RTCSessionDescriptionInit }).sdp);
+        } else if (row.event === "ice-candidate" && handlers.onIceCandidate) {
+          handlers.onIceCandidate((row.payload as { candidate: RTCIceCandidateInit }).candidate);
+        } else if (row.event === "ready" && handlers.onReady) {
+          handlers.onReady();
+        } else if (row.event === "hangup" && handlers.onHangup) {
+          handlers.onHangup();
+        }
+      }
+    )
+    .subscribe();
+
   return channel;
 }
 
-export function sendOffer(channel: RealtimeChannel, sdp: RTCSessionDescriptionInit) {
-  channel.send({ type: "broadcast", event: "offer", payload: { sdp } });
-}
-export function sendAnswer(channel: RealtimeChannel, sdp: RTCSessionDescriptionInit) {
-  channel.send({ type: "broadcast", event: "answer", payload: { sdp } });
-}
-export function sendIceCandidate(channel: RealtimeChannel, candidate: RTCIceCandidateInit) {
-  channel.send({ type: "broadcast", event: "ice-candidate", payload: { candidate } });
-}
-export function sendReady(channel: RealtimeChannel) {
-  channel.send({ type: "broadcast", event: "ready", payload: {} });
+/** Sends one signaling message through the server-checked RPC. Throws on refusal. */
+async function sendSignal(callId: string, event: CallSignalRow["event"], payload: Record<string, unknown>): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data, error } = await (supabase as any).rpc("send_call_signal", {
+    p_call_id: callId,
+    p_event: event,
+    p_payload: payload,
+  });
+  if (error) throw error;
+  const envelope = data as { ok?: boolean; message?: string } | null;
+  if (envelope && typeof envelope === "object" && envelope.ok === false) {
+    throw new Error(envelope.message ?? "Unable to send signal");
+  }
 }
 
-export function sendHangupSignal(channel: RealtimeChannel) {
-  channel.send({ type: "broadcast", event: "hangup", payload: {} });
+export async function sendOffer(callId: string, sdp: RTCSessionDescriptionInit): Promise<void> {
+  await sendSignal(callId, "offer", { sdp });
+}
+export async function sendAnswer(callId: string, sdp: RTCSessionDescriptionInit): Promise<void> {
+  await sendSignal(callId, "answer", { sdp });
+}
+export async function sendIceCandidate(callId: string, candidate: RTCIceCandidateInit): Promise<void> {
+  await sendSignal(callId, "ice-candidate", { candidate });
+}
+export async function sendReady(callId: string): Promise<void> {
+  await sendSignal(callId, "ready", {});
+}
+
+export async function sendHangupSignal(callId: string): Promise<void> {
+  await sendSignal(callId, "hangup", {});
 }

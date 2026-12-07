@@ -58,6 +58,8 @@ const CLEANUP_FUNCTIONS = [
   // H5/H6 (0038): prune the upload ledger and the upload rate log.
   "prune_upload_ledger",
   "prune_upload_rate_log",
+  // T7 (0049): prune orphaned call-signaling rows.
+  "prune_call_signals",
 ] as const;
 
 // Phase 5 (0043, INV-3 retention): one prune per table, with the

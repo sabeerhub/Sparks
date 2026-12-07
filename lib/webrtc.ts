@@ -2,9 +2,11 @@
  * lib/webrtc.ts
  * ─────────────────────────────────────────────────────────────────────────
  * Core WebRTC peer connection setup. Media never touches Supabase — only
- * signaling (offer/answer/ICE candidates) goes through Realtime broadcast
- * channels (see services/call-service.ts). Encryption is provided
- * automatically by WebRTC itself (DTLS for the data path, SRTP for media).
+ * signaling (offer/answer/ICE candidates) goes through the
+ * `call_signals` table (migration 0049, see
+ * services/call-service.ts), delivered over a postgres_changes
+ * subscription. Encryption is provided automatically by WebRTC itself
+ * (DTLS for the data path, SRTP for media).
  *
  * ICE servers, in the order they are tried:
  *   1. Free Google STUN (direct peer-to-peer path).

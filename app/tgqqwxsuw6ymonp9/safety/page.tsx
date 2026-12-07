@@ -58,6 +58,7 @@ const EVENT_TYPES: SecurityEventType[] = [
   "upload_failed",
   "call_abuse",
   "admin_rate_limit",
+  "call_signal_refused",
 ];
 
 const SEVERITIES: SecurityEventSeverity[] = ["critical", "high", "medium", "low", "informational"];
