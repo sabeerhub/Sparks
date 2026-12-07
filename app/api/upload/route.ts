@@ -39,17 +39,38 @@
  * extensions (.exe, .html, .htm, .js, .mjs, .sh, .bat, .cmd, .ps1,
  * .apk, .svg, .php, .jar, .msi, .com, .scr).
  *
- * This route uses the user's own session client (anon key + cookies),
- * so Storage RLS still applies as a second layer behind the explicit
- * membership check above. No service-role key is used here, and none
- * appears in client code — the service role is only for the cron
- * route (app/api/cron/cleanup/route.ts).
+ * This route uses the user's own session client (anon key + cookies)
+ * for auth and the membership check — and a SERVICE-ROLE client for
+ * the actual store (H5, migration 0038). The service role is the
+ * ONLY writer to chat-media now: the client INSERT policy is dropped
+ * in 0038, so a direct upload from a user session is refused. The
+ * route records every stored file in the upload_ledger table (who,
+ * which chat, path, verified MIME, size) — that ledger is what
+ * send_message checks to prove a file belongs to the sender, because
+ * service-role uploads carry no user owner in storage.objects.
+ * The service-role key is server-only, never in client code.
+ *
+ * H6 (migration 0038): uploads are rate-limited (10/minute per user,
+ * via can_upload_file(), mirroring can_send_message) and quota-checked
+ * (100 MB per user per rolling 24 hours, summed from the ledger).
+ * Both numbers are starting points the owner can change below.
+ * Past either limit the route refuses with 429.
  */
 
 import { NextResponse, type NextRequest } from "next/server";
+import { createClient } from "@supabase/supabase-js";
 import { createServerSupabaseClient } from "@/lib/supabase-server";
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB, server-enforced
+
+// H6 — starting points; the owner can change them. The rate limit
+// mirrors can_send_message (25/min for text); uploads are heavier,
+// so 10/min. The quota is a rolling 24-hour window on the ledger —
+// it bounds an abuser to 100 MB/day per account while a normal user
+// almost never uploads 100 MB in a day.
+const UPLOAD_RATE_LIMIT_PER_MINUTE = 10;
+const UPLOAD_QUOTA_BYTES_PER_DAY = 100 * 1024 * 1024; // 100 MB
+const UPLOAD_QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 type MediaKind = "image" | "file" | "voice";
 
@@ -176,8 +197,7 @@ export async function POST(request: NextRequest) {
   }
 
   // Membership, re-derived from the database — never trusted from
-  // the client. (Storage RLS re-checks this on the upload below, as
-  // a second layer.)
+  // the client.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: member } = await (supabase.from("chat_members") as any)
     .select("chat_id")
@@ -218,16 +238,93 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "File type does not match its contents" }, { status: 415 });
   }
 
+  // H6 — rate limit (10/minute per user, mirroring can_send_message).
+  // Called through the session client so auth.uid() is the caller.
+  // An RPC error means the migration has not run yet — fail closed
+  // with 500 rather than guessing.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: canUpload, error: rateError } = await (supabase as any).rpc(
+    "can_upload_file",
+    { p_limit: UPLOAD_RATE_LIMIT_PER_MINUTE }
+  );
+  if (rateError) {
+    return NextResponse.json({ error: "Uploads are not available right now" }, { status: 500 });
+  }
+  if (canUpload !== true) {
+    return NextResponse.json({ error: "Too many uploads — please slow down." }, { status: 429 });
+  }
+
+  // H5 — the service-role client does the storing from here on. It is
+  // the only writer to chat-media (migration 0038 drops the client
+  // INSERT policy). Fail closed when the key is not configured.
+  const serviceUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!serviceUrl || !serviceKey) {
+    return NextResponse.json({ error: "Uploads are not configured" }, { status: 500 });
+  }
+  const service = createClient(serviceUrl, serviceKey, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  // H6 — quota: this user's stored bytes in the last 24 hours, from
+  // the ledger (the only reliable record — service-role uploads carry
+  // no user owner in storage.objects). Past the quota, refuse.
+  const windowStart = new Date(Date.now() - UPLOAD_QUOTA_WINDOW_MS).toISOString();
+  const { data: recentRows, error: quotaError } = await service
+    .from("upload_ledger")
+    .select("size_bytes")
+    .eq("user_id", user.id)
+    .gt("created_at", windowStart);
+  if (quotaError) {
+    return NextResponse.json({ error: "Uploads are not available right now" }, { status: 500 });
+  }
+  const used24h = (recentRows ?? []).reduce(
+    (sum: number, row: { size_bytes: number }) => sum + (row.size_bytes ?? 0),
+    0
+  );
+  if (used24h + file.size > UPLOAD_QUOTA_BYTES_PER_DAY) {
+    return NextResponse.json(
+      { error: "Upload limit reached for today — try again tomorrow." },
+      { status: 429 }
+    );
+  }
+
   const safeName = fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
   const path = `${chatId}/${Date.now()}-${safeName}`;
 
-  const { error: uploadError } = await supabase.storage
+  // The attempt counts toward the rate limit even if the store below
+  // fails — that also blunts retry spam. (The row is written before
+  // the upload so a failed upload leaves no orphan ledger row.)
+  const { error: rateLogError } = await service
+    .from("upload_rate_log")
+    .insert({ user_id: user.id });
+  if (rateLogError) {
+    return NextResponse.json({ error: "Couldn't store the file. Please try again." }, { status: 502 });
+  }
+
+  const { error: uploadError } = await service.storage
     .from("chat-media")
     .upload(path, new Blob([bytes], { type: sniffed.mimeType }), {
       contentType: sniffed.mimeType,
       upsert: false,
     });
   if (uploadError) {
+    return NextResponse.json({ error: "Couldn't store the file. Please try again." }, { status: 502 });
+  }
+
+  // H5 — the ledger row is the ownership record send_message checks.
+  // If it cannot be written, the file must not stay: delete it again
+  // (best effort) so no unowned file is left behind for anyone to
+  // reference.
+  const { error: ledgerError } = await service.from("upload_ledger").insert({
+    user_id: user.id,
+    chat_id: chatId,
+    path,
+    mime_type: sniffed.mimeType,
+    size_bytes: file.size,
+  });
+  if (ledgerError) {
+    await service.storage.from("chat-media").remove([path]);
     return NextResponse.json({ error: "Couldn't store the file. Please try again." }, { status: 502 });
   }
 

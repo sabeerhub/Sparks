@@ -47,6 +47,9 @@ const CLEANUP_FUNCTIONS = [
   "prune_rate_log",
   "prune_call_rate_log",
   "cleanup_orphaned_uploads",
+  // H5/H6 (0038): prune the upload ledger and the upload rate log.
+  "prune_upload_ledger",
+  "prune_upload_rate_log",
 ] as const;
 
 function secretsEqual(a: string, b: string): boolean {

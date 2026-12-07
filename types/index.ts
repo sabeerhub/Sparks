@@ -264,6 +264,8 @@ export interface Database {
       user_badges: { Row: UserBadge; Insert: Partial<UserBadge>; Update: Partial<UserBadge>; Relationships: [] };
       admin_recovery_codes: { Row: { id: string; user_id: string; code_hash: string; created_at: string; used_at: string | null }; Insert: Partial<{ id: string; user_id: string; code_hash: string; created_at: string; used_at: string | null }>; Update: Partial<{ id: string; user_id: string; code_hash: string; created_at: string; used_at: string | null }>; Relationships: [] };
       admin_recovery_code_attempts: { Row: { id: string; user_id: string; attempted_at: string }; Insert: Partial<{ id: string; user_id: string; attempted_at: string }>; Update: Partial<{ id: string; user_id: string; attempted_at: string }>; Relationships: [] };
+      upload_ledger: { Row: { id: string; user_id: string; chat_id: string; path: string; mime_type: string; size_bytes: number; created_at: string }; Insert: Partial<{ id: string; user_id: string; chat_id: string; path: string; mime_type: string; size_bytes: number; created_at: string }>; Update: Partial<{ id: string; user_id: string; chat_id: string; path: string; mime_type: string; size_bytes: number; created_at: string }>; Relationships: [] };
+      upload_rate_log: { Row: { user_id: string; uploaded_at: string }; Insert: Partial<{ user_id: string; uploaded_at: string }>; Update: Partial<{ user_id: string; uploaded_at: string }>; Relationships: [] };
       calls: { Row: { id: string; caller_id: string; callee_id: string; call_type: "voice" | "video"; status: "ringing" | "accepted" | "declined" | "missed" | "ended"; started_at: string; answered_at: string | null; ended_at: string | null }; Insert: Partial<{ id: string; caller_id: string; callee_id: string; call_type: "voice" | "video"; status: "ringing" | "accepted" | "declined" | "missed" | "ended"; started_at: string; answered_at: string | null; ended_at: string | null }>; Update: Partial<{ id: string; caller_id: string; callee_id: string; call_type: "voice" | "video"; status: "ringing" | "accepted" | "declined" | "missed" | "ended"; started_at: string; answered_at: string | null; ended_at: string | null }>; Relationships: [] };
       notifications: { Row: AppNotification; Insert: Partial<AppNotification>; Update: Partial<AppNotification>; Relationships: [] };
     };
@@ -294,6 +296,7 @@ export interface Database {
       store_admin_recovery_codes: { Args: { p_hashes: string[] }; Returns: boolean };
       verify_admin_recovery_code: { Args: { p_code: string }; Returns: boolean };
       count_admin_recovery_codes: { Args: Record<string, never>; Returns: number };
+      can_upload_file: { Args: { p_limit?: number }; Returns: boolean };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
