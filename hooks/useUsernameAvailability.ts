@@ -10,7 +10,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { checkUsernameAvailable } from "@/services/auth-service";
-import { isValidUsername } from "@/utils/helpers";
+import { isValidUsername } from "@/lib/username";
 
 export type UsernameStatus = "idle" | "checking" | "available" | "taken" | "invalid";
 

@@ -322,6 +322,10 @@ export interface Database {
       };
       can_send_message: { Args: { p_limit?: number }; Returns: boolean };
       is_username_available: { Args: { p_username: string }; Returns: boolean };
+      // Migration 0048 — the change screen's check: same answer as
+      // is_username_available, except a name the caller gave up
+      // within the 14-day hold reads as available (theirs to take back).
+      is_username_available_for_me: { Args: { p_username: string }; Returns: boolean };
       cleanup_failed_signup: { Args: { p_email: string; p_user_id: string }; Returns: void };
       has_accepted_spark: { Args: { p_other_user_id: string }; Returns: boolean };
       send_spark_request: { Args: { p_receiver_id: string; p_message?: string | null }; Returns: SparkRequest };

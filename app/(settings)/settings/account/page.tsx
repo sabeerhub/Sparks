@@ -238,7 +238,12 @@ export default function AccountSettingsPage() {
               </SettingRow>
               <RowDivider />
               <SettingRow icon={AtSign} label="Username" value={`@${username}`} editing={editing === "username"} onEditToggle={() => setEditing(editing === "username" ? null : "username")} lockedMessage={daysRemaining(usernameLockedUntil) ? `Can change again in ${daysRemaining(usernameLockedUntil)} day(s)` : null}>
-                <input value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} autoCapitalize="none" autoCorrect="off" className="glass-input flex-1 outline-none text-body px-4 py-2.5 rounded-full min-w-0" />
+                <div className="flex-1 space-y-2 min-w-0">
+                  <input value={username} onChange={(e) => setUsername(e.target.value.toLowerCase())} autoCapitalize="none" autoCorrect="off" className="glass-input w-full outline-none text-body px-4 py-2.5 rounded-full min-w-0" />
+                  <p className="text-caption px-2" style={{ color: "var(--color-gray-1)" }}>
+                    1–30 characters. Small letters, numbers, dots and underscores.
+                  </p>
+                </div>
                 <SaveButton onClick={handleSaveUsername} saving={saving} />
               </SettingRow>
               <RowDivider />

@@ -6,7 +6,8 @@
  */
 
 import { createClient } from "@/lib/supabase";
-import { checkUsernameAvailable } from "@/services/auth-service";
+import { checkUsernameAvailableForMe } from "@/services/auth-service";
+import { normalizeUsername, validateUsername } from "@/lib/username";
 
 const supabase = createClient();
 
@@ -23,20 +24,39 @@ export async function updateFullName(newName: string): Promise<void> {
   if (error) throw error;
 }
 
+/**
+ * Username change (Settings → Account). The shape is checked with the
+ * shared rule (lib/username.ts), availability with the for-me RPC
+ * (migration 0048 — a name you gave up within 14 days is still yours
+ * to take back). The hard rules live in the database, not here: the
+ * 0048 guard trigger refuses a change within 30 days of the last one
+ * and refuses a name held by someone else, and the CHECK constraints
+ * refuse a bad shape — a tampered client cannot get around any of
+ * them. The trigger's plain-words refusal passes through as the error
+ * message, so the settings page shows it as-is.
+ */
 export async function updateUsername(newUsername: string): Promise<void> {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error("Not authenticated");
-  const cleaned = newUsername.trim().toLowerCase();
-  if (!cleaned) throw new Error("Username can't be empty");
+  const cleaned = normalizeUsername(newUsername);
+  const formatError = validateUsername(cleaned);
+  if (formatError) throw new Error(formatError);
 
-  const available = await checkUsernameAvailable(cleaned);
+  const available = await checkUsernameAvailableForMe(cleaned);
   if (!available) throw new Error("That username is already taken");
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { error } = await (supabase.from("profiles") as any)
     .update({ username: cleaned })
     .eq("id", user.id);
-  if (error) throw error;
+  if (error) {
+    // Unique-index race: someone took the name between the check and
+    // the write. Say so plainly instead of showing a raw DB error.
+    if ((error as { code?: string }).code === "23505") {
+      throw new Error("That username is already taken");
+    }
+    throw error;
+  }
 }
 
 /**

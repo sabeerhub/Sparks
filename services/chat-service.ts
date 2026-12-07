@@ -9,7 +9,8 @@
  */
 
 import { createClient } from "@/lib/supabase";
-import { checkUsernameAvailable } from "@/services/auth-service";
+import { checkUsernameAvailableForMe } from "@/services/auth-service";
+import { normalizeUsername, validateUsername } from "@/lib/username";
 import type { Chat, ChatMember, ChatListItem, Profile } from "@/types";
 import { PUBLIC_PROFILE_COLUMNS } from "@/types";
 
@@ -404,11 +405,12 @@ export async function updateOwnProfile(userId: string, patch: Partial<Profile>) 
   //   • Normalised the same way signup does (trim + lowercase), so
   //     the name written here matches the name the availability RPC
   //     checked and the case-insensitive unique index enforces.
-  //   • Format checked too: the same rule the signup flow enforces
-  //     (3–24 chars, letters/numbers/underscores). The DB CHECK only
-  //     constrains length, so without this a tampered client could
-  //     store a name signup would never allow.
-  //   • Unchanged name skips the check: is_username_available() sees
+  //   • Format checked with the shared rule (lib/username.ts —
+  //     Instagram-standard, 1–30 chars, small letters / numbers /
+  //     dots / underscores). The DB CHECK constraints (migration
+  //     0048) are the backstop: a tampered client is refused by the
+  //     database itself.
+  //   • Unchanged name skips the check: the availability RPC sees
   //     the caller's own row as taken, so re-saving your own name
   //     would otherwise fail.
   //   • The RPC is advisory, not the backstop: it fails open when its
@@ -416,12 +418,15 @@ export async function updateOwnProfile(userId: string, patch: Partial<Profile>) 
   //     false on error. The unique index on lower(username) is still
   //     what finally refuses a duplicate — this check is what gives
   //     the user a clear "already taken" error instead of a raw DB
-  //     error. No import cycle: auth-service imports only
+  //     error. The 30-day limit and the 14-day old-name hold are
+  //     enforced by the 0048 guard trigger on every write, including
+  //     this one. No import cycle: auth-service imports only
   //     lib/supabase, lib/crypto and types (verified 2026-12-04).
   if (typeof patch.username === "string" && patch.username.trim() !== "") {
-    const wanted = patch.username.trim().toLowerCase();
-    if (!/^[a-z0-9_]{3,24}$/.test(wanted)) {
-      throw new Error("Username must be 3–24 characters, letters/numbers/underscores only.");
+    const wanted = normalizeUsername(patch.username);
+    const formatError = validateUsername(wanted);
+    if (formatError) {
+      throw new Error(formatError);
     }
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const { data: current } = await (supabase.from("profiles") as any)
@@ -430,7 +435,7 @@ export async function updateOwnProfile(userId: string, patch: Partial<Profile>) 
       .maybeSingle();
     const currentUsername = (current as { username?: string } | null)?.username?.toLowerCase();
     if (wanted !== currentUsername) {
-      const available = await checkUsernameAvailable(wanted);
+      const available = await checkUsernameAvailableForMe(wanted);
       if (!available) throw new Error("Username already taken.");
     }
     patch = { ...patch, username: wanted };

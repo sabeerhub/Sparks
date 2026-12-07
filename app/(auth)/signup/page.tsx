@@ -33,6 +33,7 @@ import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/hooks/useAuth";
 import { useUsernameAvailability } from "@/hooks/useUsernameAvailability";
 import { isValidEmail } from "@/utils/helpers";
+import { validateUsername } from "@/lib/username";
 
 function getPasswordStrength(pw: string): 0 | 1 | 2 | 3 | 4 {
   if (!pw) return 0;
@@ -70,12 +71,14 @@ function PasswordStrengthBar({ password }: { password: string }) {
 
 type UsernameStatusType = ReturnType<typeof useUsernameAvailability>;
 
-function UsernameStatus({ status }: { status: UsernameStatusType }) {
+function UsernameStatus({ status, username }: { status: UsernameStatusType; username: string }) {
   if (status === "checking") return <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>Checking…</p>;
   if (status === "available") return <p className="text-caption mt-1 font-medium" style={{ color: "var(--color-green)" }}>✓ Username available</p>;
   if (status === "taken") return <p className="text-caption mt-1 font-medium" style={{ color: "var(--color-red)" }}>Username already taken</p>;
-  if (status === "invalid") return <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>3–24 chars, letters/numbers/underscores only</p>;
-  return <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>3–24 chars, letters/numbers/underscores only</p>;
+  // Invalid: say exactly what is wrong (the shared rule's own words),
+  // so the person can fix it in one try. Idle: the short hint.
+  const reason = validateUsername(username);
+  return <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>{reason ?? "1–30 characters. Small letters, numbers, dots and underscores."}</p>;
 }
 
 /** Date of birth rules: a real date, in the past, age 13 or older (Instagram's rule). */
@@ -142,7 +145,7 @@ export default function SignupPage() {
       setStep(3);
     } else if (step === 3) {
       if (usernameStatus === "taken") { setError("That username is already taken."); return; }
-      if (usernameStatus === "invalid") { setError("Username must be 3–24 characters, letters/numbers/underscores only."); return; }
+      if (usernameStatus === "invalid") { setError(validateUsername(username) ?? "Choose a username."); return; }
       if (usernameStatus === "checking") { setError("Wait for the username check to finish."); return; }
       if (usernameStatus !== "available") { setError("Choose a username first."); return; }
       setStep(4);
@@ -275,7 +278,7 @@ export default function SignupPage() {
               autoCapitalize="none"
               autoCorrect="off"
             />
-            <UsernameStatus status={usernameStatus} />
+            <UsernameStatus status={usernameStatus} username={username} />
           </div>
         </div>
       )}

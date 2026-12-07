@@ -77,10 +77,16 @@ export function getInitials(name: string): string {
     .join("");
 }
 
-const USERNAME_PATTERN = /^[a-z0-9_]{3,24}$/;
+import { isValidUsername as isValidUsernameShared } from "@/lib/username";
 
+/**
+ * Kept for existing importers — the rule itself lives in
+ * lib/username.ts now (Instagram-standard, 1–30 chars, small letters /
+ * numbers / dots / underscores). This is only a pass-through so the
+ * hook and any other caller keep working unchanged.
+ */
 export function isValidUsername(username: string): boolean {
-  return USERNAME_PATTERN.test(username.toLowerCase());
+  return isValidUsernameShared(username);
 }
 
 export function isValidEmail(email: string): boolean {

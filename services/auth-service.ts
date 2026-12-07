@@ -33,6 +33,27 @@ export async function checkUsernameAvailable(username: string): Promise<boolean>
   }
 }
 
+/**
+ * The change screen's check (migration 0048): same answer as
+ * checkUsernameAvailable, except a name the CALLER gave up within
+ * the last 14 days reads as available — it is theirs to take back.
+ * Signup keeps the anonymous check above; only a signed-in user
+ * changing their own name uses this one.
+ */
+export async function checkUsernameAvailableForMe(username: string): Promise<boolean> {
+  if (!username) return false;
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data, error } = await (supabase as any).rpc("is_username_available_for_me", {
+      p_username: username,
+    });
+    if (error) return false;
+    return data === true;
+  } catch {
+    return false;
+  }
+}
+
 // ─── Signup ──────────────────────────────────────────────────────────────────
 
 export interface SignUpInput {
