@@ -47,6 +47,9 @@ export interface Profile {
   bubble_size: "compact" | "standard" | "large";
   is_premium: boolean;
   is_verified: boolean;
+  // Migration 0033 — when Blue Verified was granted (mirror of
+  // user_badges.granted_at). Set only by the admin grant RPC (Phase 3).
+  verified_at: string | null;
   // Migration 0020 — admin flag for the future Sparks Control
   // dashboard. Default false; only the owner sets it, via SQL in the
   // Supabase dashboard. Never in PUBLIC_PROFILE_COLUMNS, and a DB
@@ -256,6 +259,11 @@ export interface Database {
       contact_nicknames: { Row: ContactNickname; Insert: Partial<ContactNickname>; Update: Partial<ContactNickname>; Relationships: [] };
       spark_transactions: { Row: SparkTransaction; Insert: Partial<SparkTransaction>; Update: Partial<SparkTransaction>; Relationships: [] };
       security_events: { Row: SecurityEvent; Insert: Partial<SecurityEvent>; Update: Partial<SecurityEvent>; Relationships: [] };
+      admin_roles: { Row: AdminRole; Insert: Partial<AdminRole>; Update: Partial<AdminRole>; Relationships: [] };
+      badges: { Row: Badge; Insert: Partial<Badge>; Update: Partial<Badge>; Relationships: [] };
+      user_badges: { Row: UserBadge; Insert: Partial<UserBadge>; Update: Partial<UserBadge>; Relationships: [] };
+      admin_recovery_codes: { Row: { id: string; user_id: string; code_hash: string; created_at: string; used_at: string | null }; Insert: Partial<{ id: string; user_id: string; code_hash: string; created_at: string; used_at: string | null }>; Update: Partial<{ id: string; user_id: string; code_hash: string; created_at: string; used_at: string | null }>; Relationships: [] };
+      admin_recovery_code_attempts: { Row: { id: string; user_id: string; attempted_at: string }; Insert: Partial<{ id: string; user_id: string; attempted_at: string }>; Update: Partial<{ id: string; user_id: string; attempted_at: string }>; Relationships: [] };
       calls: { Row: { id: string; caller_id: string; callee_id: string; call_type: "voice" | "video"; status: "ringing" | "accepted" | "declined" | "missed" | "ended"; started_at: string; answered_at: string | null; ended_at: string | null }; Insert: Partial<{ id: string; caller_id: string; callee_id: string; call_type: "voice" | "video"; status: "ringing" | "accepted" | "declined" | "missed" | "ended"; started_at: string; answered_at: string | null; ended_at: string | null }>; Update: Partial<{ id: string; caller_id: string; callee_id: string; call_type: "voice" | "video"; status: "ringing" | "accepted" | "declined" | "missed" | "ended"; started_at: string; answered_at: string | null; ended_at: string | null }>; Relationships: [] };
       notifications: { Row: AppNotification; Insert: Partial<AppNotification>; Update: Partial<AppNotification>; Relationships: [] };
     };
@@ -279,6 +287,13 @@ export interface Database {
       has_accepted_spark: { Args: { p_other_user_id: string }; Returns: boolean };
       send_spark_request: { Args: { p_receiver_id: string; p_message?: string | null }; Returns: SparkRequest };
       respond_to_spark_request: { Args: { p_request_id: string; p_accept: boolean }; Returns: string | null };
+      is_admin: { Args: { p_user?: string }; Returns: boolean };
+      admin_role: { Args: { p_user?: string }; Returns: string | null };
+      grant_admin_role: { Args: { p_user_id: string; p_role: string }; Returns: string };
+      revoke_admin_role: { Args: { p_user_id: string }; Returns: string };
+      store_admin_recovery_codes: { Args: { p_hashes: string[] }; Returns: boolean };
+      verify_admin_recovery_code: { Args: { p_code: string }; Returns: boolean };
+      count_admin_recovery_codes: { Args: Record<string, never>; Returns: number };
     };
     Enums: Record<string, never>;
     CompositeTypes: Record<string, never>;
@@ -337,4 +352,40 @@ export interface SecurityEvent {
   event_type: "send_blocked" | "rate_limit_hit" | "call_refused" | "login_failed" | "spark_refused";
   details: Record<string, unknown> | null;
   created_at: string;
+}
+
+// ─── Sparks Control — admin roles, badges, recovery codes (Phase 1) ────────
+// Migrations 0032–0033. admin_roles is the source of truth for admin
+// access (plan §3.1); profiles.is_admin (0020) stays only as a bootstrap
+// and is dropped in a later migration. badges + user_badges hold the
+// three badges (plan §2.3, §3.2); user_badges is the source of truth
+// for badge display, profiles.is_verified only a mirror. Recovery codes
+// are the app-built TOTP fallback (INV-1): only SHA-256 hashes are
+// stored, never the codes themselves.
+export type AdminRoleName = "owner" | "security_admin" | "moderator" | "support";
+
+export interface AdminRole {
+  user_id: string;
+  role: AdminRoleName;
+  granted_by: string | null;
+  granted_at: string;
+  revoked_at: string | null;
+}
+
+export type BadgeId = "blue_verified" | "premium_diamond" | "official_spark";
+
+export interface Badge {
+  id: BadgeId;
+  label: string;
+  description: string;
+}
+
+export interface UserBadge {
+  id: string;
+  user_id: string;
+  badge_id: BadgeId;
+  granted_by: string | null;
+  granted_at: string;
+  revoked_at: string | null;
+  reason: string | null;
 }

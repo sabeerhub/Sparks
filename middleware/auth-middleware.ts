@@ -20,6 +20,12 @@
  *      the login screen until it chooses. Costs one more DB query
  *      per authenticated request to a protected route, plus one when
  *      a signed-in user opens /login.
+ *   6. Sparks Control (Phase 1, migrations 0032–0033): /control/*
+ *      is admin-only and MFA-gated. A non-admin is redirected to
+ *      /chats before any page renders (fail closed); an admin at
+ *      AAL1 goes to the /control/mfa challenge when a verified factor
+ *      exists, or to Settings → Security to enrol one when it does
+ *      not. Costs one RPC call per /control request only.
  */
 
 import { NextResponse, type NextRequest } from "next/server";
@@ -150,6 +156,59 @@ export async function authMiddleware(request: NextRequest) {
         redirect.cookies.set(cookie);
       }
       return redirect;
+    }
+  }
+
+  // Sparks Control (Phase 1, migrations 0032–0033): /control/* is
+  // admin-only AND MFA-gated, checked before any page renders.
+  // Three checks, in order — each refusal leaks nothing (a plain
+  // redirect, no error text naming the admin area or the reason):
+  //   1. Role: the SECURITY DEFINER is_admin() RPC reads admin_roles
+  //      (which has no client policies, so a direct table read would
+  //      return zero rows). Fail CLOSED: an RPC error refuses, it
+  //      never allows — this is the admin area, the opposite of the
+  //      fail-open T5/T13 checks above, which guard ordinary routes.
+  //   2. AAL: an admin whose session is AAL1 (password only, MFA not
+  //      completed) is refused. getAuthenticatorAssuranceLevel()
+  //      decodes the JWT locally when the session is already AAL2 and
+  //      lists factors only when it is AAL1, so an elevated admin pays
+  //      no extra round trip.
+  //   3. Destination: an admin WITH a verified factor goes to the
+  //      challenge (/control/mfa) to elevate; an admin with NO factor
+  //      enrolled yet goes to Settings → Security to enrol first
+  //      (enrolment lives there, not under /control, so it stays
+  //      reachable). /control/mfa itself is exempt from the AAL
+  //      redirect, or the admin could never reach the challenge.
+  // The role check runs for /control/mfa too — a non-admin must never
+  // reach the challenge page. Costs one RPC call (plus one Auth call
+  // at AAL1) per /control request only; ordinary routes pay nothing.
+  if (user && (path === "/control" || path.startsWith("/control/"))) {
+    const { data: isAdmin, error: adminError } = await supabase.rpc("is_admin");
+    if (adminError || !isAdmin) {
+      if (adminError) {
+        console.error("control role check failed", adminError);
+      }
+      return NextResponse.redirect(new URL("/chats", request.url));
+    }
+
+    if (path !== "/control/mfa") {
+      const { data: aal, error: aalError } =
+        await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      const currentLevel = aal?.currentLevel ?? "aal1";
+      const nextLevel = aal?.nextLevel ?? "aal1";
+      if (aalError || currentLevel !== "aal2") {
+        if (aalError) {
+          console.error("control AAL check failed", aalError);
+        }
+        // A verified factor exists but this session has not used it:
+        // send the admin to the challenge to elevate.
+        if (!aalError && nextLevel === "aal2") {
+          return NextResponse.redirect(new URL("/control/mfa", request.url));
+        }
+        // No verified factor (or the check failed): enrol first.
+        // Fail closed — /control stays shut either way.
+        return NextResponse.redirect(new URL("/settings/security", request.url));
+      }
     }
   }
 

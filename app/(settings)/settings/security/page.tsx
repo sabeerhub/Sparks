@@ -7,6 +7,7 @@ import { ScreenContainer } from "@/components/layout/ScreenContainer";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { SettingsHeader, SectionLabel, SettingsCard, RowDivider } from "@/components/settings/settings-ui";
 import { useAuth } from "@/hooks/useAuth";
+import { AdminMfaCard } from "@/components/settings/AdminMfaCard";
 import { listSessions, revokeSession, revokeAllOtherSessions } from "@/services/session-service";
 import { createClient } from "@/lib/supabase";
 import { formatLastSeen } from "@/utils/helpers";
@@ -97,6 +98,10 @@ export default function SecurityCenterPage() {
               </div>
             </SettingsCard>
           </div>
+
+          {/* Admin two-factor authentication (Phase 1, Sparks Control).
+              Renders nothing for non-admins. */}
+          <AdminMfaCard />
 
           <div>
             <SectionLabel>Active Devices</SectionLabel>
