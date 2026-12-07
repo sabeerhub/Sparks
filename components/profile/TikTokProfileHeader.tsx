@@ -82,7 +82,7 @@ export function TikTokProfileHeader({
         >
           {name || "—"}
         </h1>
-        {verified && <VerifiedBadge size={14} />}
+        {verified && <VerifiedBadge size={18} />}
         {nameExtra}
       </div>
       {premium && (
