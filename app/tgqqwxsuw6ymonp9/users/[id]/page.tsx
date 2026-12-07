@@ -119,23 +119,23 @@ const ACTIONS: Record<
     },
   },
   grant_verified: {
-    title: "Grant Blue Verified",
-    confirmLabel: "Grant Blue Verified",
+    title: "Grant Verified",
+    confirmLabel: "Grant Verified",
     sensitive: true,
-    describe: "grant this user the Blue Verified badge directly (only the company can grant it — no request needed)",
+    describe: "grant this user the verified badge directly (only the company can grant it — no request needed). Personal accounts get the blue tick; business accounts get the gold tick",
     run: async (userId, reason) => {
       await grantVerifiedDirect(userId, reason);
-      return "Blue Verified granted. The tick now shows on their profile.";
+      return "Verified granted — blue for personal, gold for business. The tick now shows on their profile.";
     },
   },
   revoke_verified: {
-    title: "Revoke Blue Verified",
-    confirmLabel: "Revoke Blue Verified",
+    title: "Revoke Verified",
+    confirmLabel: "Revoke Verified",
     sensitive: true,
-    describe: "remove the Blue Verified badge from this user",
+    describe: "remove the verified badge (blue or gold) from this user",
     run: async (userId, reason) => {
       await revokeVerifiedDirect(userId, reason);
-      return "Blue Verified removed.";
+      return "Verified removed.";
     },
   },
   mark_business: {
@@ -285,7 +285,11 @@ export default function ControlUserDetailPage({ params }: { params: { id: string
               </h2>
               <p className="text-body" style={{ color: "var(--color-gray-1)" }}>
                 @{user.username}
-                {user.is_verified ? " · Verified" : ""}
+                {user.is_business_verified
+                  ? " · Gold Business Verified"
+                  : user.is_verified
+                    ? " · Blue Verified"
+                    : ""}
                 {user.is_premium ? " · Premium" : ""}
                 {user.account_category === "business" ? " · Business" : " · Personal"}
               </p>
@@ -390,7 +394,7 @@ export default function ControlUserDetailPage({ params }: { params: { id: string
             </h3>
             <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>
               Every action needs a reason and is written to the audit log. Suspend,
-              Ban, Lift ban, Revoke sessions, Grant / Revoke Blue Verified and
+              Ban, Lift ban, Revoke sessions, Grant / Revoke Verified and
               Mark as Business / Personal also need your current password — a
               fresh sign-in within the last 10 minutes. After signing in again with
               your password you will be asked for your authenticator code again when
@@ -438,13 +442,13 @@ export default function ControlUserDetailPage({ params }: { params: { id: string
               <Button size="md" variant="secondary" onClick={() => setPendingAction("revoke")}>
                 Revoke sessions
               </Button>
-              {!user.is_verified ? (
+              {!user.is_verified && !user.is_business_verified ? (
                 <Button size="md" variant="secondary" onClick={() => setPendingAction("grant_verified")}>
-                  Grant Blue Verified
+                  Grant Verified
                 </Button>
               ) : (
                 <Button size="md" variant="secondary" onClick={() => setPendingAction("revoke_verified")}>
-                  Revoke Blue Verified
+                  Revoke Verified
                 </Button>
               )}
               {user.account_category !== "business" ? (

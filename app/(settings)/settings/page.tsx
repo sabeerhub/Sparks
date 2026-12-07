@@ -48,7 +48,11 @@ export default function SettingsPage() {
             <span className="flex-1 min-w-0">
               <span className="flex items-center gap-1.5">
                 <span className="text-title font-bold truncate">{profile?.full_name ?? "Your Profile"}</span>
-                {profile?.is_verified && <VerifiedBadge size={16} className="flex-shrink-0" />}
+                {profile?.is_business_verified ? (
+                  <VerifiedBadge size={16} variant="gold" className="flex-shrink-0" />
+                ) : profile?.is_verified ? (
+                  <VerifiedBadge size={16} className="flex-shrink-0" />
+                ) : null}
               </span>
               <span className="block text-body mt-0.5 truncate" style={{ color: "var(--color-gray-1)" }}>
                 @{profile?.username ?? "…"}

@@ -30,6 +30,9 @@ interface TikTokProfileHeaderProps {
   name: string;
   username: string;
   verified?: boolean;
+  /** Migration 0047 — gold Business badge. Display rule: business
+   * verified → gold tick; else verified → blue tick; else no tick. */
+  businessVerified?: boolean;
   premium?: boolean;
   avatarUrl?: string | null;
   online?: boolean;
@@ -47,6 +50,7 @@ export function TikTokProfileHeader({
   name,
   username,
   verified = false,
+  businessVerified = false,
   premium = false,
   avatarUrl,
   online = false,
@@ -82,7 +86,11 @@ export function TikTokProfileHeader({
         >
           {name || "—"}
         </h1>
-        {verified && <VerifiedBadge size={18} />}
+        {businessVerified ? (
+          <VerifiedBadge size={18} variant="gold" />
+        ) : verified ? (
+          <VerifiedBadge size={18} />
+        ) : null}
         {nameExtra}
       </div>
       {premium && (

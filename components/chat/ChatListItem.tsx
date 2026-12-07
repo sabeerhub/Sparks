@@ -57,7 +57,11 @@ export function ChatListItem({ item, onClick, onLongPress }: ChatListItemProps) 
       <div className="flex-1 min-w-0">
         <span className="text-body truncate block" style={{ color: "var(--color-black)", fontWeight: item.unreadCount ? 700 : 600 }}>
           {displayName}
-          {!item.isSelfChat && item.otherUser.is_verified && <VerifiedBadge size={14} className="inline ml-1 -mt-0.5" />}
+          {!item.isSelfChat && item.otherUser.is_business_verified ? (
+            <VerifiedBadge size={14} variant="gold" className="inline ml-1 -mt-0.5" />
+          ) : !item.isSelfChat && item.otherUser.is_verified ? (
+            <VerifiedBadge size={14} className="inline ml-1 -mt-0.5" />
+          ) : null}
           {item.isPinned && <PinGlyph />}
         </span>
         <span className="text-body truncate flex items-center gap-1.5" style={{ color: item.unreadCount ? "var(--color-black)" : "var(--color-gray-1)", fontWeight: item.unreadCount ? 500 : 400 }}>

@@ -136,7 +136,11 @@ export default function SearchPage() {
                   <button onClick={() => router.push(`/profile/${c.otherUser.id}`)} className="flex-1 min-w-0 text-left">
                     <div className="font-semibold text-body truncate flex items-center gap-1.5">
                       <span className="truncate">{c.otherUser.full_name}</span>
-                      {c.otherUser.is_verified && <VerifiedBadge size={14} className="flex-shrink-0" />}
+                      {c.otherUser.is_business_verified ? (
+                        <VerifiedBadge size={14} variant="gold" className="flex-shrink-0" />
+                      ) : c.otherUser.is_verified ? (
+                        <VerifiedBadge size={14} className="flex-shrink-0" />
+                      ) : null}
                     </div>
                     <div className="text-caption truncate" style={{ color: "var(--color-gray-1)" }}>@{c.otherUser.username}</div>
                   </button>
@@ -164,7 +168,11 @@ export default function SearchPage() {
                 <button onClick={() => router.push(`/profile/${user.id}`)} className="flex-1 min-w-0 text-left">
                   <div className="font-semibold text-body truncate flex items-center gap-1.5">
                     <span className="truncate">{nickname || user.full_name}</span>
-                    {user.is_verified && <VerifiedBadge size={14} className="flex-shrink-0" />}
+                    {user.is_business_verified ? (
+                      <VerifiedBadge size={14} variant="gold" className="flex-shrink-0" />
+                    ) : user.is_verified ? (
+                      <VerifiedBadge size={14} className="flex-shrink-0" />
+                    ) : null}
                   </div>
                   <div className="text-caption truncate" style={{ color: "var(--color-gray-1)" }}>
                     @{user.username}{nickname && <span> · {user.full_name}</span>}

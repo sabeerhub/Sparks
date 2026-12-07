@@ -134,6 +134,10 @@ export interface AdminUserDetail {
   // request verification; personal accounts get the tick directly.
   account_category: "personal" | "business";
   is_verified: boolean;
+  // Migration 0047 — gold Business badge mirror. A user holds at
+  // most one verified badge: is_business_verified → gold, else
+  // is_verified → blue, else none.
+  is_business_verified: boolean;
   is_premium: boolean;
   /** Spark points are unbuilt — always null; the UI shows "Unavailable". */
   spark_points: null;
@@ -357,6 +361,7 @@ function mapAdminUserDetail(u: Record<string, unknown>): AdminUserDetail {
       typeof u.status_changed_at === "string" ? u.status_changed_at : null,
     account_category: u.account_category === "business" ? "business" : "personal",
     is_verified: u.is_verified === true,
+    is_business_verified: u.is_business_verified === true,
     is_premium: u.is_premium === true,
     spark_points: null,
     chats_count: asNumber(u.chats_count),

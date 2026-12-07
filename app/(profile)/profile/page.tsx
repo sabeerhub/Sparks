@@ -109,6 +109,7 @@ export default function ProfilePage() {
               name={profile.full_name ?? "—"}
               username={profile.username}
               verified={profile.is_verified}
+              businessVerified={profile.is_business_verified}
               premium={profile.is_premium}
               avatarUrl={profile.avatar_url}
               online

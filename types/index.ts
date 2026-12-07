@@ -8,8 +8,9 @@
  * (search, chat list, Spark request lists, profile pages, call
  * history). The list is the union of what those screens actually
  * render: identity (id, username, full_name, avatar_url, bio,
- * location), public badges (is_verified, is_premium), presence
- * (is_online, last_seen_at), and join date (created_at).
+ * location), public badges (is_verified, is_business_verified,
+ * is_premium), presence (is_online, last_seen_at), and join date
+ * (created_at).
  *
  * Deliberately NOT in here: date_of_birth (owner-only, lives in
  * profile_private since migration 0012 — T3), public_key (written at
@@ -21,7 +22,7 @@
  * settings, read only on their own row.
  */
 export const PUBLIC_PROFILE_COLUMNS =
-  "id, username, full_name, avatar_url, bio, location, is_verified, is_premium, is_online, last_seen_at, created_at";
+  "id, username, full_name, avatar_url, bio, location, is_verified, is_business_verified, is_premium, is_online, last_seen_at, created_at";
 
 export interface Profile {
   id: string;
@@ -47,6 +48,12 @@ export interface Profile {
   bubble_size: "compact" | "standard" | "large";
   is_premium: boolean;
   is_verified: boolean;
+  // Migration 0047 — gold Business badge mirror (business_gold).
+  // Business accounts get gold, personal accounts get blue
+  // (is_verified); a user holds at most one. Set only by the admin
+  // grant RPC. The display rule everywhere: is_business_verified
+  // → gold badge; else is_verified → blue badge; else no badge.
+  is_business_verified: boolean;
   // Migration 0033 — when Blue Verified was granted (mirror of
   // user_badges.granted_at). Set only by the admin grant RPC (Phase 3).
   verified_at: string | null;
@@ -523,7 +530,7 @@ export interface AdminRole {
   revoked_at: string | null;
 }
 
-export type BadgeId = "blue_verified" | "premium_diamond" | "official_spark";
+export type BadgeId = "blue_verified" | "business_gold" | "premium_diamond" | "official_spark";
 
 // ─── Sparks Control — audit log, platform settings, legal holds (Phase 5) ───
 // Migration 0043. admin_actions + platform_settings are Phase 2's
