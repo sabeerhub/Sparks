@@ -6,6 +6,7 @@ import { Search as SearchIcon } from "lucide-react";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { Avatar } from "@/components/ui/Avatar";
+import VerifiedBadge from "@/components/VerifiedBadge";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { SparkRequestButton } from "@/components/spark/SparkRequestButton";
 import { searchUsers, getNicknamesMap, fetchChatList } from "@/services/chat-service";
@@ -133,7 +134,10 @@ export default function SearchPage() {
                     <Avatar name={c.otherUser.full_name} src={c.otherUser.avatar_url} size={44} online={c.otherUser.is_online} />
                   </button>
                   <button onClick={() => router.push(`/profile/${c.otherUser.id}`)} className="flex-1 min-w-0 text-left">
-                    <div className="font-semibold text-body truncate">{c.otherUser.full_name}</div>
+                    <div className="font-semibold text-body truncate flex items-center gap-1.5">
+                      <span className="truncate">{c.otherUser.full_name}</span>
+                      {c.otherUser.is_verified && <VerifiedBadge size={14} className="flex-shrink-0" />}
+                    </div>
                     <div className="text-caption truncate" style={{ color: "var(--color-gray-1)" }}>@{c.otherUser.username}</div>
                   </button>
                   <button onClick={() => router.push(`/chats/${c.chatId}`)} className="pressable text-caption font-semibold px-3 py-2 rounded-full flex-shrink-0" style={{ background: "rgba(0,122,255,0.1)", color: "var(--color-blue)" }}>
@@ -158,7 +162,10 @@ export default function SearchPage() {
                   <Avatar name={user.full_name} src={user.avatar_url} size={44} online={user.is_online} />
                 </button>
                 <button onClick={() => router.push(`/profile/${user.id}`)} className="flex-1 min-w-0 text-left">
-                  <div className="font-semibold text-body truncate">{nickname || user.full_name}</div>
+                  <div className="font-semibold text-body truncate flex items-center gap-1.5">
+                    <span className="truncate">{nickname || user.full_name}</span>
+                    {user.is_verified && <VerifiedBadge size={14} className="flex-shrink-0" />}
+                  </div>
                   <div className="text-caption truncate" style={{ color: "var(--color-gray-1)" }}>
                     @{user.username}{nickname && <span> · {user.full_name}</span>}
                   </div>
