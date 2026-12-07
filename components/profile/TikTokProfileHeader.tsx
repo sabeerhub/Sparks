@@ -17,8 +17,9 @@
  */
 "use client";
 
-import { BadgeCheck, Calendar, MapPin } from "lucide-react";
+import { Calendar, MapPin } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
+import VerifiedBadge from "@/components/VerifiedBadge";
 
 export interface TikTokStat {
   value: string;
@@ -81,7 +82,7 @@ export function TikTokProfileHeader({
         >
           {name || "—"}
         </h1>
-        {verified && <BadgeCheck size={20} fill="#007AFF" color="white" />}
+        {verified && <VerifiedBadge size={20} />}
         {nameExtra}
       </div>
       {premium && (

@@ -2,12 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { User, Lock, Bell, HardDrive, Sun, Globe, HelpCircle, Info, ShieldCheck, LogOut, ChevronRight, BadgeCheck } from "lucide-react";
+import { User, Lock, Bell, HardDrive, Sun, Globe, HelpCircle, Info, ShieldCheck, LogOut, ChevronRight } from "lucide-react";
 import { ScreenContainer } from "@/components/layout/ScreenContainer";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { Avatar } from "@/components/ui/Avatar";
 import { SettingsHeader, SectionLabel, SettingsCard, SettingsRow, RowDivider } from "@/components/settings/settings-ui";
 import { useAuth } from "@/hooks/useAuth";
+import VerifiedBadge from "@/components/VerifiedBadge";
 import { createClient } from "@/lib/supabase";
 import type { Profile } from "@/types";
 
@@ -47,7 +48,7 @@ export default function SettingsPage() {
             <span className="flex-1 min-w-0">
               <span className="flex items-center gap-1.5">
                 <span className="text-title font-bold truncate">{profile?.full_name ?? "Your Profile"}</span>
-                {profile?.is_verified && <BadgeCheck size={18} fill="var(--color-blue)" color="white" className="flex-shrink-0" />}
+                {profile?.is_verified && <VerifiedBadge size={18} className="flex-shrink-0" />}
               </span>
               <span className="block text-body mt-0.5 truncate" style={{ color: "var(--color-gray-1)" }}>
                 @{profile?.username ?? "…"}
