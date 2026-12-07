@@ -32,6 +32,9 @@ import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/hooks/useAuth";
 import { useUsernameAvailability } from "@/hooks/useUsernameAvailability";
+import { useUsernameSuggestions } from "@/hooks/useUsernameSuggestions";
+import { checkUsernameAvailable } from "@/services/auth-service";
+import { UsernameSuggestions } from "@/components/UsernameSuggestions";
 import { isValidEmail } from "@/utils/helpers";
 import { validateUsername } from "@/lib/username";
 
@@ -131,6 +134,10 @@ export default function SignupPage() {
   const [error, setError] = useState<string | null>(null);
 
   const usernameStatus = useUsernameAvailability(username);
+  // When the typed name is taken, suggest 4 free ones (each verified
+  // against the database before it is shown). Tapping one fills the
+  // field and the availability check re-runs on it.
+  const usernameSuggestions = useUsernameSuggestions(username, usernameStatus, checkUsernameAvailable);
   const todayISO = new Date().toISOString().slice(0, 10);
 
   const goNext = () => {
@@ -279,6 +286,9 @@ export default function SignupPage() {
               autoCorrect="off"
             />
             <UsernameStatus status={usernameStatus} username={username} />
+            {usernameStatus === "taken" && (
+              <UsernameSuggestions suggestions={usernameSuggestions} onPick={setUsername} />
+            )}
           </div>
         </div>
       )}

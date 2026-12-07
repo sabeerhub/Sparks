@@ -16,6 +16,10 @@ import {
   restoreUsedThisYear,
 } from "@/services/account-service";
 import { useAuth } from "@/hooks/useAuth";
+import { useUsernameAvailability } from "@/hooks/useUsernameAvailability";
+import { useUsernameSuggestions } from "@/hooks/useUsernameSuggestions";
+import { checkUsernameAvailableForMe } from "@/services/auth-service";
+import { UsernameSuggestions } from "@/components/UsernameSuggestions";
 import { createClient } from "@/lib/supabase";
 
 const supabase = createClient();
@@ -36,6 +40,10 @@ export default function AccountSettingsPage() {
 
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
+  // The username as saved on the server. The live check and the
+  // suggestions only run while the typed name differs from this —
+  // typing your own current name is not a change.
+  const [savedUsername, setSavedUsername] = useState("");
   const [email, setEmail] = useState("");
   const [currentPasswordForEmail, setCurrentPasswordForEmail] = useState("");
   const [currentPasswordForPassword, setCurrentPasswordForPassword] = useState("");
@@ -57,6 +65,16 @@ export default function AccountSettingsPage() {
   // honestly whether this delete could still be undone.
   const [restoreAlreadyUsed, setRestoreAlreadyUsed] = useState(false);
 
+  // Live availability for the username change (for-me check: a name
+  // you gave up within 14 days reads as available to you). Only runs
+  // while editing and the typed name differs from the saved one; the
+  // suggestions appear when the typed name is taken, each verified
+  // free before it is shown. Tapping one fills the field and the
+  // check re-runs on it.
+  const usernameToCheck = editing === "username" && username !== savedUsername ? username : "";
+  const usernameStatus = useUsernameAvailability(usernameToCheck, checkUsernameAvailableForMe);
+  const usernameSuggestions = useUsernameSuggestions(usernameToCheck, usernameStatus, checkUsernameAvailableForMe);
+
   useEffect(() => {
     (async () => {
       const { data: { user } } = await supabase.auth.getUser();
@@ -70,6 +88,7 @@ export default function AccountSettingsPage() {
         .maybeSingle();
       setFullName(data?.full_name ?? "");
       setUsername(data?.username ?? "");
+      setSavedUsername(data?.username ?? "");
       setFullNameLockedUntil(data?.full_name_updated_at ?? null);
       setUsernameLockedUntil(data?.username_updated_at ?? null);
       // Fail-open like the grace-period checks: if the column cannot
@@ -103,6 +122,7 @@ export default function AccountSettingsPage() {
     try {
       await updateUsername(username);
       flash("success", "Username updated.");
+      setSavedUsername(username);
       setUsernameLockedUntil(new Date().toISOString());
       setEditing(null);
     } catch (err) {
@@ -243,6 +263,18 @@ export default function AccountSettingsPage() {
                   <p className="text-caption px-2" style={{ color: "var(--color-gray-1)" }}>
                     1–30 characters. Small letters, numbers, dots and underscores.
                   </p>
+                  {usernameStatus === "checking" && (
+                    <p className="text-caption px-2" style={{ color: "var(--color-gray-1)" }}>Checking…</p>
+                  )}
+                  {usernameStatus === "available" && (
+                    <p className="text-caption px-2 font-medium" style={{ color: "var(--color-green)" }}>✓ Username available</p>
+                  )}
+                  {usernameStatus === "taken" && (
+                    <p className="text-caption px-2 font-medium" style={{ color: "var(--color-red)" }}>Username already taken</p>
+                  )}
+                  {usernameStatus === "taken" && (
+                    <UsernameSuggestions suggestions={usernameSuggestions} onPick={setUsername} />
+                  )}
                 </div>
                 <SaveButton onClick={handleSaveUsername} saving={saving} />
               </SettingRow>
