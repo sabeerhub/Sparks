@@ -9,6 +9,14 @@
  * calls the RPC, which also checks server-side that the sign-in is
  * less than 10 minutes old.
  *
+ * Blue Verified (0044, owner decision 2026-12-07): Grant / Revoke
+ * Blue Verified directly — the company-only path, no request needed.
+ * Personal accounts get the tick only this way. Mark as Business /
+ * Mark as Personal changes the account type (business accounts may
+ * request verification with CAC/RC documents; personal accounts
+ * cannot request). All four are sensitive: password re-auth first,
+ * reason required, audit row server-side.
+ *
  * Report history comes from Phase 4's admin_get_user_reports (0041).
  * Until that RPC exists the section shows "Report history
  * unavailable" instead of failing the page.
@@ -27,8 +35,11 @@ import {
   banAdminUser,
   getAdminUser,
   getAdminUserReports,
+  grantVerifiedDirect,
   reauthenticateAdmin,
   revokeAdminUserSessions,
+  revokeVerifiedDirect,
+  setAccountCategory,
   suspendAdminUser,
   unbanAdminUser,
   warnAdminUser,
@@ -36,7 +47,16 @@ import {
 } from "@/services/admin-users-service";
 import type { AdminUserReports } from "@/types";
 
-type ActionKey = "warn" | "suspend" | "ban" | "unban" | "revoke";
+type ActionKey =
+  | "warn"
+  | "suspend"
+  | "ban"
+  | "unban"
+  | "revoke"
+  | "grant_verified"
+  | "revoke_verified"
+  | "mark_business"
+  | "mark_personal";
 
 const ACTIONS: Record<
   ActionKey,
@@ -96,6 +116,46 @@ const ACTIONS: Record<
     run: async (userId, reason) => {
       const result = await revokeAdminUserSessions(userId, reason);
       return `${result.sessions_revoked} session(s) revoked.`;
+    },
+  },
+  grant_verified: {
+    title: "Grant Blue Verified",
+    confirmLabel: "Grant Blue Verified",
+    sensitive: true,
+    describe: "grant this user the Blue Verified badge directly (only the company can grant it — no request needed)",
+    run: async (userId, reason) => {
+      await grantVerifiedDirect(userId, reason);
+      return "Blue Verified granted. The tick now shows on their profile.";
+    },
+  },
+  revoke_verified: {
+    title: "Revoke Blue Verified",
+    confirmLabel: "Revoke Blue Verified",
+    sensitive: true,
+    describe: "remove the Blue Verified badge from this user",
+    run: async (userId, reason) => {
+      await revokeVerifiedDirect(userId, reason);
+      return "Blue Verified removed.";
+    },
+  },
+  mark_business: {
+    title: "Mark as Business",
+    confirmLabel: "Mark as Business",
+    sensitive: true,
+    describe: "mark this account as a business account (it can then request verification with CAC/RC documents)",
+    run: async (userId, reason) => {
+      await setAccountCategory(userId, "business");
+      return "Account marked as Business. It can now request verification.";
+    },
+  },
+  mark_personal: {
+    title: "Mark as Personal",
+    confirmLabel: "Mark as Personal",
+    sensitive: true,
+    describe: "mark this account as a personal account (it can no longer request verification)",
+    run: async (userId, reason) => {
+      await setAccountCategory(userId, "personal");
+      return "Account marked as Personal.";
     },
   },
 };
@@ -227,6 +287,7 @@ export default function ControlUserDetailPage({ params }: { params: { id: string
                 @{user.username}
                 {user.is_verified ? " · Verified" : ""}
                 {user.is_premium ? " · Premium" : ""}
+                {user.account_category === "business" ? " · Business" : " · Personal"}
               </p>
             </div>
           </div>
@@ -329,7 +390,8 @@ export default function ControlUserDetailPage({ params }: { params: { id: string
             </h3>
             <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>
               Every action needs a reason and is written to the audit log. Suspend,
-              Ban, Lift ban and Revoke sessions also need your current password — a
+              Ban, Lift ban, Revoke sessions, Grant / Revoke Blue Verified and
+              Mark as Business / Personal also need your current password — a
               fresh sign-in within the last 10 minutes. After signing in again with
               your password you will be asked for your authenticator code again when
               you move to another page.
@@ -376,6 +438,24 @@ export default function ControlUserDetailPage({ params }: { params: { id: string
               <Button size="md" variant="secondary" onClick={() => setPendingAction("revoke")}>
                 Revoke sessions
               </Button>
+              {!user.is_verified ? (
+                <Button size="md" variant="secondary" onClick={() => setPendingAction("grant_verified")}>
+                  Grant Blue Verified
+                </Button>
+              ) : (
+                <Button size="md" variant="secondary" onClick={() => setPendingAction("revoke_verified")}>
+                  Revoke Blue Verified
+                </Button>
+              )}
+              {user.account_category !== "business" ? (
+                <Button size="md" variant="secondary" onClick={() => setPendingAction("mark_business")}>
+                  Mark as Business
+                </Button>
+              ) : (
+                <Button size="md" variant="secondary" onClick={() => setPendingAction("mark_personal")}>
+                  Mark as Personal
+                </Button>
+              )}
             </div>
           </div>
         </>

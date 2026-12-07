@@ -244,11 +244,16 @@ export default function ProfilePage() {
               <div className="glass-card rounded-[24px] overflow-hidden">
                 <SettingsRow icon={ShieldCheck} label="Security Center" desc="Manage your account security" onClick={() => router.push("/settings/security")} />
                 <div className="mx-4" style={{ height: 1, background: "var(--color-gray-2)" }} />
-                {/* Phase 3 — verification request. Only on the user's OWN
-                    profile: the request screen shows the evidence list,
-                    the 7-day review time, and the user's own requests. */}
-                <SettingsRow icon={BadgeCheck} label="Request verification" desc={profile.is_verified ? "You are verified" : "Apply for the Blue Verified badge"} onClick={() => router.push("/profile/verification")} />
-                <div className="mx-4" style={{ height: 1, background: "var(--color-gray-2)" }} />
+                {/* Business-only (0044, owner decision 2026-12-07):
+                    only business accounts may request verification —
+                    personal accounts get the tick from the company
+                    directly. The row is hidden for personal accounts. */}
+                {profile.account_category === "business" && (
+                  <>
+                    <SettingsRow icon={BadgeCheck} label="Request verification" desc={profile.is_verified ? "You are verified" : "Apply for the Blue Verified badge"} onClick={() => router.push("/profile/verification")} />
+                    <div className="mx-4" style={{ height: 1, background: "var(--color-gray-2)" }} />
+                  </>
+                )}
                 <SettingsRow icon={Bookmark} label="Saved Messages" desc="Messages you saved" onClick={handleMessageSelf} />
                 <div className="mx-4" style={{ height: 1, background: "var(--color-gray-2)" }} />
                 <SettingsRow icon={Settings} label="Settings" desc="Account, privacy, notifications" onClick={() => router.push("/settings")} last />

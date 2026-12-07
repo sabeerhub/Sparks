@@ -1,15 +1,29 @@
 /**
  * lib/verification-policy.ts
  * ─────────────────────────────────────────────────────────────────────────
- * Sparks Control — verification policy (Phase 3, migration 0040).
+ * Sparks Control — verification policy (Phase 3, migration 0040;
+ * business model refined in migration 0044, owner decision
+ * 2026-12-07).
  *
- * D3 — DECIDED AND APPROVED by the owner on 2026-12-07: the evidence
- * list and the review SLA below are FINAL, not provisional. They live
- * in this ONE file so Phase 5 can swap the source to platform_settings
- * ('verification_evidence_list' and 'verification_review_sla_days')
- * in a single edit: replace these constants with a settings read and
- * nothing else changes — the user request screen and the admin queue
- * both read from here.
+ * TWO PATHS (owner decision 2026-12-07):
+ *   • PERSONAL accounts: NO request flow. Verification is granted by
+ *     the company only (owner, from the admin panel, direct grant).
+ *     The personal evidence list below is the company's INTERNAL
+ *     reference for those direct grants — it is NOT shown on any
+ *     request screen, because personal accounts cannot request.
+ *   • BUSINESS accounts: CAN request verification. The request
+ *     screen and the admin queue show the BUSINESS evidence list:
+ *     government documents proving the business is real (CAC
+ *     certificate / RC number), the government ID of the business
+ *     owner or representative, and a public business profile link.
+ *
+ * D3 — DECIDED AND APPROVED by the owner on 2026-12-07: the personal
+ * evidence list and the review SLA below are FINAL, not provisional.
+ * They live in this ONE file so Phase 5 can swap the source to
+ * platform_settings ('verification_evidence_list' and
+ * 'verification_review_sla_days') in a single edit: replace these
+ * constants with a settings read and nothing else changes — the
+ * user request screen and the admin queue both read from here.
  *
  * The policy in plain words: verification is a human decision on
  * evidence. It is never payment, follower count, account age, or a
@@ -18,11 +32,21 @@
  * 30 days after the decision.
  */
 
-/** The evidence a verification request must show (D3, approved). */
+/** The evidence for a PERSONAL direct grant (D3, approved) — the
+ *  company's internal reference. Personal accounts cannot request,
+ *  so this list is never shown on a request screen. */
 export const VERIFICATION_EVIDENCE_LIST: string[] = [
   "Government ID photo",
   "A public profile link (Instagram, LinkedIn or X) showing the same name",
   "An organizational document (for companies and organizations)",
+];
+
+/** The evidence a BUSINESS verification request must show (owner
+ *  decision 2026-12-07): government proof the business is real. */
+export const BUSINESS_VERIFICATION_EVIDENCE_LIST: string[] = [
+  "CAC certificate or RC number document",
+  "Government ID of the business owner or representative",
+  "A public business profile link (Instagram, LinkedIn or X) showing the business name",
 ];
 
 /** Days within which a verification request is reviewed (D3, approved). */
@@ -108,4 +132,24 @@ export async function getVerificationPolicy(): Promise<VerificationPolicy> {
   } catch {
     return fallback;
   }
+}
+
+// ─── Business requests (migration 0044) ─────────────────────────────────────
+// Only business accounts can request verification, so the request
+// screen and the admin queue show the BUSINESS evidence list, not
+// the personal D3 list. There is no platform_settings key for it
+// yet — these are constants until the owner wants the list editable
+// from Settings. The review SLA is the same 7 days.
+
+/** The business evidence list + SLA, as a policy object. */
+export function getBusinessVerificationPolicyFallback(): VerificationPolicy {
+  return {
+    evidenceList: [...BUSINESS_VERIFICATION_EVIDENCE_LIST],
+    reviewSlaDays: VERIFICATION_REVIEW_SLA_DAYS,
+  };
+}
+
+/** Business policy: constants for now (see note above). */
+export async function getBusinessVerificationPolicy(): Promise<VerificationPolicy> {
+  return getBusinessVerificationPolicyFallback();
 }

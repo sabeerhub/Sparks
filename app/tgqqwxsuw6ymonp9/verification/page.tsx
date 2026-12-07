@@ -31,8 +31,8 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   VERIFICATION_POLICY_TEXT,
-  getVerificationPolicy,
-  getVerificationPolicyFallback,
+  getBusinessVerificationPolicy,
+  getBusinessVerificationPolicyFallback,
   type VerificationPolicy,
 } from "@/lib/verification-policy";
 import {
@@ -96,8 +96,12 @@ export default function ControlVerificationPage() {
   // runtime (platform_settings via get_verification_policy()); the
   // D3 constants are the initial state and the fallback when the RPC
   // is unavailable, so the queue never shows nothing.
+  // 0044: requests are business-only, so the queue shows the
+  // BUSINESS evidence list (CAC/RC documents), not the personal D3
+  // list. The personal list is the company's internal reference for
+  // direct grants.
   const [policy, setPolicy] = useState<VerificationPolicy>(() =>
-    getVerificationPolicyFallback()
+    getBusinessVerificationPolicyFallback()
   );
 
   const load = useCallback(async (status: StatusFilter, cursor: string | null, append: boolean) => {
@@ -122,8 +126,8 @@ export default function ControlVerificationPage() {
   }, [filter, load]);
 
   useEffect(() => {
-    // Live policy (falls back to the D3 constants on any failure).
-    void getVerificationPolicy().then(setPolicy);
+    // Business policy (constants for now — no settings key yet).
+    void getBusinessVerificationPolicy().then(setPolicy);
   }, []);
 
   async function expand(item: AdminVerificationQueueItem) {
@@ -210,9 +214,9 @@ export default function ControlVerificationPage() {
         Review Blue Verified requests. Approval is always human-reviewed evidence — never payment, follower count, account age, or a profile photo alone.
       </p>
 
-      {/* The D3-approved policy, shown on the queue too. */}
+      {/* The business evidence list, shown on the queue too. */}
       <div className="rounded-[24px] p-5 mt-4 border" style={{ borderColor: "var(--color-gray-2)" }}>
-        <p className="text-body font-semibold" style={{ color: "var(--color-black)" }}>What counts as evidence</p>
+        <p className="text-body font-semibold" style={{ color: "var(--color-black)" }}>What counts as evidence (business requests)</p>
         <ul className="mt-2 space-y-1">
           {policy.evidenceList.map((item) => (
             <li key={item} className="text-body" style={{ color: "var(--color-black)" }}>— {item}</li>
@@ -268,6 +272,7 @@ export default function ControlVerificationPage() {
               <thead>
                 <tr style={{ background: "var(--color-gray-3)" }}>
                   <th className="px-4 py-3 text-caption font-semibold" style={{ color: "#6E6E73" }}>Requester</th>
+                  <th className="px-4 py-3 text-caption font-semibold" style={{ color: "#6E6E73" }}>Account</th>
                   <th className="px-4 py-3 text-caption font-semibold" style={{ color: "#6E6E73" }}>Badge</th>
                   <th className="px-4 py-3 text-caption font-semibold" style={{ color: "#6E6E73" }}>Status</th>
                   <th className="px-4 py-3 text-caption font-semibold" style={{ color: "#6E6E73" }}>Requested</th>
@@ -400,6 +405,7 @@ function FragmentRow({
           <div className="text-body font-medium" style={{ color: "var(--color-black)" }}>{item.full_name}</div>
           <div className="text-caption" style={{ color: "#6E6E73" }}>@{item.username}</div>
         </td>
+        <td className="px-4 py-3 text-body" style={{ color: "var(--color-black)" }}>{item.account_category === "business" ? "Business" : "Personal"}</td>
         <td className="px-4 py-3 text-body" style={{ color: "var(--color-black)" }}>{badgeLabel(item.badge_id)}</td>
         <td className="px-4 py-3 text-body" style={{ color: "var(--color-black)" }}>{item.status}</td>
         <td className="px-4 py-3 text-body" style={{ color: "var(--color-black)" }}>{formatDate(item.created_at)}</td>
@@ -416,8 +422,16 @@ function FragmentRow({
       </tr>
       {expanded && (
         <tr className="border-t" style={{ borderColor: "var(--color-gray-2)", background: "var(--color-gray-3)" }}>
-          <td colSpan={6} className="px-4 py-4">
-            <p className="text-caption" style={{ color: "#6E6E73" }}>
+          <td colSpan={7} className="px-4 py-4">
+            <p className="text-body font-semibold" style={{ color: "var(--color-black)" }}>
+              Account type: {item.account_category === "business" ? "Business" : "Personal"}
+            </p>
+            <p className="text-caption mt-1" style={{ color: "#6E6E73" }}>
+              {item.account_category === "business"
+                ? "Business request — check the CAC certificate or RC number document below."
+                : "Personal account — requests are business-only, so this row should not exist; check it before deciding."}
+            </p>
+            <p className="text-caption mt-2" style={{ color: "#6E6E73" }}>
               Joined {formatDate(item.user_created_at)} — shown for context only. Account age is never proof.
             </p>
             {item.evidence_note && (

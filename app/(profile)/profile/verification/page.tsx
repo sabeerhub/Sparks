@@ -3,19 +3,28 @@
 /**
  * app/(profile)/profile/verification/page.tsx — Request verification (Phase 3).
  *
- * The user's own profile → "Request verification" lands here. The screen
- * shows the exact D3-approved evidence list and the 7-day review SLA
- * from lib/verification-policy.ts (one source — Phase 5 swaps it to
- * platform_settings in one edit), plus the policy in plain words.
+ * BUSINESS-ONLY (0044, owner decision 2026-12-07): only business
+ * accounts may request verification, with government documents
+ * proving the business is real (CAC certificate / RC number). The
+ * "Request verification" row on the profile shows only for business
+ * accounts, and request_verification refuses personal accounts
+ * server-side — a personal user who types this URL directly sees a
+ * plain message and cannot submit. Personal accounts get the tick
+ * from the company directly (admin direct grant, migration 0044).
  *
- * The user writes a note (where the public profile link goes) and
- * uploads evidence files. Files go to the private
+ * The screen shows the BUSINESS evidence list and the 7-day review
+ * SLA from lib/verification-policy.ts. The personal D3 list is the
+ * company's internal reference for direct grants and is never shown
+ * here.
+ *
+ * The business writes a note (RC number, public business profile
+ * link) and uploads evidence files. Files go to the private
  * 'verification-evidence' bucket at {user_id}/{request_id}/{file} —
  * never to chat-media, never public. One open request per badge: a
  * second attempt shows the existing open request instead of a new
- * form. A declined user sees the reason, may send a fresh request
- * after 30 days, and is told they can appeal once the appeal flow
- * exists (appeals are Phase 4's work, migration 0041).
+ * form. A declined business sees the reason, may send a fresh
+ * request after 30 days, and is told they can appeal once the appeal
+ * flow exists (appeals are Phase 4's work, migration 0041).
  */
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -27,8 +36,8 @@ import {
   VERIFICATION_EVIDENCE_RETENTION_DAYS,
   VERIFICATION_POLICY_TEXT,
   VERIFICATION_REAPPLY_WAIT_DAYS,
-  getVerificationPolicy,
-  getVerificationPolicyFallback,
+  getBusinessVerificationPolicy,
+  getBusinessVerificationPolicyFallback,
   type VerificationPolicy,
 } from "@/lib/verification-policy";
 import {
@@ -51,12 +60,12 @@ export default function RequestVerificationPage() {
   const router = useRouter();
   const [profile, setProfile] = useState<Profile | null>(null);
   const [requests, setRequests] = useState<VerificationRequest[]>([]);
-  // Phase 5: the evidence list + SLA are read from the server at
-  // runtime (platform_settings via get_verification_policy()); the
-  // D3 constants are the initial state and the fallback when the RPC
-  // is unavailable, so the screen never shows nothing.
+  // Business requests only (0044): the screen shows the business
+  // evidence list (CAC/RC documents) and the 7-day SLA. The
+  // personal D3 list is the company's internal reference for direct
+  // grants and is never shown here.
   const [policy, setPolicy] = useState<VerificationPolicy>(() =>
-    getVerificationPolicyFallback()
+    getBusinessVerificationPolicyFallback()
   );
   const [loading, setLoading] = useState(true);
   const [note, setNote] = useState("");
@@ -71,7 +80,7 @@ export default function RequestVerificationPage() {
       if (!user) { router.push("/login"); return; }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const { data } = await (supabase.from("profiles") as any)
-        .select("id, username, full_name, is_verified")
+        .select("id, username, full_name, is_verified, account_category")
         .eq("id", user.id)
         .maybeSingle();
       setProfile(data as Profile | null);
@@ -80,8 +89,8 @@ export default function RequestVerificationPage() {
       } catch {
         setRequests([]);
       }
-      // Live policy (falls back to the D3 constants on any failure).
-      setPolicy(await getVerificationPolicy());
+      // Business policy (constants for now — no settings key yet).
+      setPolicy(await getBusinessVerificationPolicy());
       setLoading(false);
     })();
   }, [router]);
@@ -98,7 +107,7 @@ export default function RequestVerificationPage() {
     setError(null);
     setMessage(null);
     if (!note.trim()) {
-      setError("Write a short note first — include the link to your public profile (Instagram, LinkedIn or X) and what makes you notable.");
+      setError("Write a short note first — include your RC number and the link to your public business profile (Instagram, LinkedIn or X).");
       return;
     }
     setSubmitting(true);
@@ -147,11 +156,11 @@ export default function RequestVerificationPage() {
             <p className="text-body py-12 text-center" style={{ color: "var(--color-gray-1)" }}>Loading…</p>
           ) : (
             <>
-              {/* The policy — the exact D3-approved list and SLA, in plain words. */}
+              {/* The policy — the business evidence list and SLA, in plain words. */}
               <div className="glass-card rounded-[24px] p-5">
                 <div className="flex items-center gap-2">
                   <BadgeCheck size={20} color="var(--color-blue)" strokeWidth={1.8} />
-                  <h1 className="text-title font-bold" style={{ color: "var(--color-black)" }}>Blue Verified</h1>
+                  <h1 className="text-title font-bold" style={{ color: "var(--color-black)" }}>Blue Verified for business</h1>
                 </div>
                 <p className="text-body mt-2 leading-relaxed" style={{ color: "var(--color-black)" }}>
                   {VERIFICATION_POLICY_TEXT}
@@ -175,11 +184,23 @@ export default function RequestVerificationPage() {
                 </p>
               </div>
 
+              {/* Personal accounts cannot request: the company grants
+                  them the tick directly. The server refuses them too,
+                  so this message is only the friendly face of it.
+                  Verified users see their status first, whatever
+                  their account type. */}
               {profile.is_verified ? (
                 <div className="glass-card rounded-[24px] p-5 mt-4">
                   <p className="text-body font-semibold" style={{ color: "var(--color-black)" }}>You are already verified.</p>
                   <p className="text-body mt-1" style={{ color: "#6E6E73" }}>
                     Your profile already shows the Blue Verified badge. There is nothing more to request.
+                  </p>
+                </div>
+              ) : profile.account_category !== "business" ? (
+                <div className="glass-card rounded-[24px] p-5 mt-4">
+                  <p className="text-body font-semibold" style={{ color: "var(--color-black)" }}>Verification requests are for business accounts.</p>
+                  <p className="text-body mt-1" style={{ color: "#6E6E73" }}>
+                    Your account is a personal account, so you cannot send a request here. Sparks gives the Blue Verified badge to people directly — there is nothing you need to do.
                   </p>
                 </div>
               ) : openRequest ? (
@@ -227,7 +248,7 @@ export default function RequestVerificationPage() {
                           value={note}
                           onChange={(e) => setNote(e.target.value)}
                           rows={4}
-                          placeholder="Paste the link to your public profile (Instagram, LinkedIn or X) and say briefly who you are and why you should be verified."
+                          placeholder="Write your RC number and paste the link to your public business profile (Instagram, LinkedIn or X). Say briefly what your business does."
                           className="w-full mt-2 px-4 py-3 rounded-2xl text-body outline-none"
                           style={{ background: "var(--color-gray-3)", color: "var(--color-black)" }}
                         />
@@ -256,7 +277,7 @@ export default function RequestVerificationPage() {
                           </ul>
                         )}
                         <p className="text-caption mt-2" style={{ color: "#6E6E73" }}>
-                          Government ID photo, or an organizational document (PDF or photo). Only the reviewer sees these files.
+                          CAC certificate or RC number document, or the government ID of the business owner (PDF or photo). Only the reviewer sees these files.
                         </p>
                       </div>
                       {error && (

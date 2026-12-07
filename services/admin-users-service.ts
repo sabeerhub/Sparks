@@ -129,6 +129,10 @@ export interface AdminUserDetail {
   account_status: "active" | "suspended" | "banned";
   status_reason: string | null;
   status_changed_at: string | null;
+  // Migration 0044 — personal or business. Only the owner may
+  // change it (admin_set_account_category). Business accounts may
+  // request verification; personal accounts get the tick directly.
+  account_category: "personal" | "business";
   is_verified: boolean;
   is_premium: boolean;
   /** Spark points are unbuilt — always null; the UI shows "Unavailable". */
@@ -333,6 +337,11 @@ export async function getAdminUser(userId: string): Promise<AdminUserDetail> {
 function mapAdminUserDetail(u: Record<string, unknown>): AdminUserDetail {
   const warnings = Array.isArray(u.warnings) ? u.warnings : [];
   const events = Array.isArray(u.security_events) ? u.security_events : [];
+  // Pre-existing bug fixed in 0044: this used to read a bare `status`
+  // (the DOM global window.status, always ""), so account_status was
+  // always mapped to "active" on the detail page. It now reads the
+  // row's own account_status, like listAdminUsers does.
+  const status = u.account_status;
   return {
     id: asString(u.id),
     username: asString(u.username),
@@ -346,6 +355,7 @@ function mapAdminUserDetail(u: Record<string, unknown>): AdminUserDetail {
     status_reason: typeof u.status_reason === "string" ? u.status_reason : null,
     status_changed_at:
       typeof u.status_changed_at === "string" ? u.status_changed_at : null,
+    account_category: u.account_category === "business" ? "business" : "personal",
     is_verified: u.is_verified === true,
     is_premium: u.is_premium === true,
     spark_points: null,
@@ -509,6 +519,109 @@ export async function revokeAdminUserSessions(
     "Couldn't revoke this user's sessions. Please try again.",
   );
   return { sessions_revoked: asNumber(env.sessions_revoked) };
+}
+
+// ─── Blue Verified — company-only grant / revoke / account type ─────────────
+
+/**
+ * The 0044 RPCs return plain text codes (the Phase 3 pattern), not
+ * jsonb envelopes — a different shape from the Phase 2 RPCs above,
+ * so they get their own small mapper instead of callAdminRpc.
+ */
+function directVerifiedErrorMessage(code: string): string {
+  switch (code) {
+    case "not_admin":
+      return "Only the owner can do that.";
+    case "rate_limited":
+      return "Too many admin actions — wait a little and try again.";
+    case "reauth_required":
+      return "Sign in again with your password first, then try again.";
+    case "reason_required":
+      return "A reason is required — every grant and revoke is recorded with its reason.";
+    case "no_such_user":
+      return "That user could not be found.";
+    case "already_verified":
+      return "That user already holds Blue Verified.";
+    case "not_verified":
+      return "That user does not hold Blue Verified.";
+    case "invalid_category":
+      return "That account type does not exist — choose personal or business.";
+    case "already_personal":
+      return "That account is already personal.";
+    case "already_business":
+      return "That account is already a business.";
+    default:
+      return "Something went wrong. Please try again.";
+  }
+}
+
+function throwDirectVerifiedCode(code: string | null | undefined): never {
+  const mapped = directVerifiedErrorMessage((code ?? "").trim());
+  throw new Error(mapped === "Something went wrong. Please try again." && code ? code : mapped);
+}
+
+/**
+ * Grant Blue Verified directly — the company-only path for personal
+ * accounts (0044). No request needed. The detail page re-authenticates
+ * with the password first (sensitive action), so this only calls the
+ * RPC and maps its text code.
+ */
+export async function grantVerifiedDirect(
+  userId: string,
+  reason: string,
+): Promise<void> {
+  const { data, error } = await (supabase as any).rpc("admin_grant_verified_direct", {
+    p_user_id: userId,
+    p_reason: reason.trim(),
+  });
+  if (error) throwDirectVerifiedCode(error.message);
+  if (data === "reauth_required") {
+    throw new Error("Your sign-in is older than 10 minutes. Sign in again and try once more.");
+  }
+  if (data !== "granted") {
+    throwDirectVerifiedCode(typeof data === "string" ? data : null);
+  }
+}
+
+/** Revoke Blue Verified directly (0044). Same pattern as the grant. */
+export async function revokeVerifiedDirect(
+  userId: string,
+  reason: string,
+): Promise<void> {
+  const { data, error } = await (supabase as any).rpc("admin_revoke_verified_direct", {
+    p_user_id: userId,
+    p_reason: reason.trim(),
+  });
+  if (error) throwDirectVerifiedCode(error.message);
+  if (data === "reauth_required") {
+    throw new Error("Your sign-in is older than 10 minutes. Sign in again and try once more.");
+  }
+  if (data !== "revoked") {
+    throwDirectVerifiedCode(typeof data === "string" ? data : null);
+  }
+}
+
+/**
+ * Mark an account personal or business (0044). Only the owner can
+ * change the category — the guard trigger refuses client-role
+ * writes, so this RPC is the only path. A business that signed up
+ * as personal is marked here after the owner checks it.
+ */
+export async function setAccountCategory(
+  userId: string,
+  category: "personal" | "business",
+): Promise<void> {
+  const { data, error } = await (supabase as any).rpc("admin_set_account_category", {
+    p_user_id: userId,
+    p_category: category,
+  });
+  if (error) throwDirectVerifiedCode(error.message);
+  if (data === "reauth_required") {
+    throw new Error("Your sign-in is older than 10 minutes. Sign in again and try once more.");
+  }
+  if (data !== "changed") {
+    throwDirectVerifiedCode(typeof data === "string" ? data : null);
+  }
 }
 
 /**

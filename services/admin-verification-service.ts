@@ -57,6 +57,8 @@ function verificationErrorMessage(code: string): string {
   switch (code) {
     case "premium_diamond_not_requestable":
       return "Premium Diamond is never granted by request — it only comes with a real subscription, which does not exist yet.";
+    case "personal_accounts_cannot_request":
+      return "Verification requests are for business accounts. Personal accounts get the Blue Verified badge directly from Sparks — there is nothing you need to do.";
     case "unknown_badge":
       return "That badge does not exist.";
     case "badge_already_held":

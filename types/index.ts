@@ -62,6 +62,12 @@ export interface Profile {
   status_reason: string | null;
   status_changed_at: string | null;
   status_changed_by: string | null;
+  // Migration 0044 — account category. Personal accounts cannot
+  // request verification (the company grants it to them directly);
+  // business accounts may request with CAC/RC documents. Defaults
+  // to 'personal'; only the owner may change it (guard trigger +
+  // admin_set_account_category).
+  account_category: "personal" | "business";
   public_key: string;
   spark_count: number;
   username_updated_at: string | null;
@@ -385,6 +391,12 @@ export interface Database {
       };
       admin_decide_verification: { Args: { p_request_id: string; p_decision: string; p_reason?: string | null }; Returns: string };
       admin_revoke_badge: { Args: { p_user_id: string; p_badge_id: string; p_reason: string }; Returns: string };
+      // Migration 0044 — company-only verification. Direct grant /
+      // revoke (personal path, no request) and the account-category
+      // switch the owner uses to mark an account as business.
+      admin_grant_verified_direct: { Args: { p_user_id: string; p_reason: string }; Returns: string };
+      admin_revoke_verified_direct: { Args: { p_user_id: string; p_reason: string }; Returns: string };
+      admin_set_account_category: { Args: { p_user_id: string; p_category: string }; Returns: string };
       // Phase 4 — reports (migration 0041). The entry above was typed
       // by Phase 3 so the verification queue could call it before
       // 0041 landed; it is built now, and UserReportSummary carries
@@ -790,6 +802,10 @@ export interface AdminVerificationQueueItem {
   full_name: string;
   avatar_url: string | null;
   user_created_at: string;
+  // Migration 0044 — the requester's account type. Every request is
+  // business by construction (request_verification refuses personal
+  // accounts); the queue shows it explicitly.
+  account_category: string;
   evidence_paths: string[];
   prior_decisions: VerificationPriorDecision[];
 }
