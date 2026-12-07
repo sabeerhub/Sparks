@@ -495,6 +495,18 @@ export async function markChatRead(chatId: string, userId: string) {
   // page.tsx, chats/page.tsx, hidden/page.tsx,
   // components/chat/DesktopSidebar.tsx.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  // 2026-12-07 — getUser() FIRST. The browser client (createBrowserClient)
+  // reads the session from the cookie; if the access token has expired the
+  // RPC goes out unauthenticated and auth.uid() is null, so the RPC
+  // returns 0 and no receipt is ever written — while the local store
+  // update still runs, so the badge clears for a moment and comes back
+  // on the next refetch. getUser() refreshes the token (the same reason
+  // markDelivered works: it calls getUser() before its upsert). If there
+  // is genuinely no session, bail out quietly.
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return;
   const { error } = await (supabase as any).rpc("mark_chat_read", { p_chat_id: chatId });
   if (error) {
     // Do not fail silently: the old client-side version swallowed its
