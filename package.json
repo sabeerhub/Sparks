@@ -1,6 +1,6 @@
 {
   "name": "sparks",
-  "version": "1.13.0",
+  "version": "1.13.1",
   "private": true,
   "description": "Sparks \u2014 privacy-first, end-to-end encrypted messaging.",
   "scripts": {
