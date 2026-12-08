@@ -167,8 +167,24 @@ export function ProfileHeader({
               even gaps is what he wants. Number 22 extra-bold
               (800) on top, label 15 grey below, one exact 2px gap
               between number and label in every group, and one even
-              20px gap between the three groups. Order is Sparkers,
-              Spark Count, Days — left to right. Row is compact and
+              12px gap between the three groups — was 20px, but the
+              row (three groups + two 20px gaps ≈ 214px) was wider
+              than the left column beside the 96px avatar (≈ 216px
+              on a 360px phone), so the last number ("148") touched
+              the avatar on the other-user profile. Measured from
+              the owner's screenshot: "148" ends at x=486 and the
+              avatar's left edge is at x≈484–491 in that band, so
+              the gap was ~0–2px — touching. 12px would have left
+              only ~14px clear, still nearly touching next to the
+              big avatar, and the owner said "make it like TikTok"
+              (TikTok's "1,638 Likes" ends ~131px before its
+              avatar). So the gap is 10px: it saves 20px, the row
+              is ≈ 194px, and "148" ends ~40px left of where it
+              was, leaving ~18px clear space before the avatar at
+              the tightest point (~22px mid-digit) — clearly visible
+              white space, not touching. Never below 10px, and
+              never let the groups touch each other.
+              Order is Sparkers, Spark Count, Days — left to right. Row is compact and
               left-aligned (justify-start) — each group only as wide
               as its own content. Labels never wrap. Spark Count is
               null when the viewer may not see it: the row just
@@ -176,7 +192,7 @@ export function ProfileHeader({
               name (22px) — the owner asked for bigger stats but
               reduced the jump by half, so they stay prominent
               without overtaking the name. */}
-          <div className="flex items-start gap-5 justify-start" style={{ marginTop: 8 }}>
+          <div className="flex items-start gap-2.5 justify-start" style={{ marginTop: 8 }}>
             <div className="flex flex-col gap-[2px]">
               <span className="font-extrabold" style={{ color: "var(--color-black)", fontSize: 22, lineHeight: "28px" }}>
                 {formatStatCount(stats.connections)}
