@@ -202,9 +202,6 @@ export default function EditProfilePage() {
                 className="hidden"
                 onChange={handleFileChange}
               />
-              <button onClick={handlePickPhoto} className="text-body font-semibold mt-4" style={{ color: "var(--color-blue)" }}>
-                Change Photo
-              </button>
               <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>Images up to 5MB</p>
             </div>
 
@@ -293,17 +290,6 @@ export default function EditProfilePage() {
                 className="w-full text-body outline-none bg-transparent"
               />
             </div>
-
-            {/* Bottom save — thumb-reachable, same action as the header.
-                Flat blue, no glow. */}
-            <button
-              onClick={handleSave}
-              disabled={saving || uploading}
-              className="pressable w-full py-3.5 rounded-full text-body font-semibold text-white disabled:opacity-40"
-              style={{ background: "var(--color-blue)" }}
-            >
-              {saving ? "Saving…" : "Save Changes"}
-            </button>
           </div>
         </div>
       </div>

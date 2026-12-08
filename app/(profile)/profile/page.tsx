@@ -7,11 +7,10 @@
  * (Connections / Days / Sparks — all real Sparks numbers), bio in
  * the normal system font, tappable link row. That is all.
  *
- * Everything else lives in the 3-dots menu: Edit profile, Share
- * profile, Shared media, Sparks history, Saved Messages, Security
- * Center, Request verification (business only), Settings, About,
- * Log Out. No tab bar, no About section, no recent-images grid on
- * the page. No stats that don't exist (no followers, no likes).
+ * Everything else lives in the 3-dots menu: Share profile, Shared
+ * media, Sparks history, Saved Messages, Security Center, Request
+ * verification (business only), Settings, About, Log Out. Edit
+ * profile is the top-bar pencil only — one way in, never two.
  *
  * Type scale — calm and standard, one size per job: name 22/700,
  * tick 18, username 15, stat number 17/700, stat label 13, bio
@@ -21,7 +20,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, Pencil, MoreHorizontal, Share2, Bookmark, ShieldCheck, Settings, LogOut, BadgeCheck, LayoutGrid, Diamond, Info } from "lucide-react";
+import { ChevronLeft, MoreHorizontal, Share2, Bookmark, ShieldCheck, Settings, LogOut, BadgeCheck, LayoutGrid, Diamond, Info } from "lucide-react";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { ShareProfileSheet } from "@/components/profile/ShareProfileSheet";
@@ -90,15 +89,6 @@ export default function ProfilePage() {
         className="rounded-2xl overflow-hidden"
         style={{ background: "var(--color-gray-2)", border: "1px solid var(--hairline)" }}
       >
-        <button
-          type="button"
-          onClick={() => { setMenuOpen(false); router.push("/profile/edit"); }}
-          className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left"
-        >
-          <Pencil size={20} color="var(--color-blue)" strokeWidth={1.8} />
-          <span className="text-body" style={{ color: "var(--color-black)" }}>Edit profile</span>
-        </button>
-        <div className="ml-4" style={{ height: 1, background: "var(--hairline)" }} />
         <button
           type="button"
           onClick={() => { setMenuOpen(false); setShareOpen(true); }}
