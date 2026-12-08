@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Phone, PhoneIncoming, PhoneOutgoing, PhoneMissed, Video, Search } from "lucide-react";
+import { PhoneIncoming, PhoneOutgoing, PhoneMissed, Search } from "lucide-react";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { Avatar } from "@/components/ui/Avatar";
@@ -197,19 +197,15 @@ export default function CallsPage() {
                                 <p className="font-semibold text-body truncate" style={{ color: missed ? "var(--color-red)" : "var(--color-black)" }}>
                                   {item.otherUserName}
                                 </p>
-                                <p className="text-body flex items-center gap-1.5 mt-0.5" style={{ color: missed ? "var(--color-red)" : "var(--color-gray-1)" }}>
+                                <p className="text-subhead flex items-center gap-1.5 mt-0.5" style={{ color: missed ? "var(--color-red)" : "var(--color-gray-1)" }}>
                                   <DirectionIcon size={14} strokeWidth={2} />
                                   <span className="truncate">{callLabel(item)}</span>
                                   <span aria-hidden>·</span>
                                   <span className="flex-shrink-0">{formatChatListTime(item.started_at)}</span>
                                 </p>
                               </div>
-                              <span className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: "var(--color-gray-2)" }}>
-                                {item.call_type === "video" ? (
-                                  <Video size={20} color="var(--color-blue)" strokeWidth={1.8} />
-                                ) : (
-                                  <Phone size={20} color="var(--color-blue)" strokeWidth={1.8} />
-                                )}
+                              <span className="text-body font-semibold flex-shrink-0" style={{ color: "var(--color-blue)" }}>
+                                {item.isOutgoing ? "Call again" : "Call back"}
                               </span>
                             </button>
                           );

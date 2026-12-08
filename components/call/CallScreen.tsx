@@ -47,7 +47,12 @@ const SPEAKER_VOLUME = 1.0;
 const EARPIECE_VOLUME = 0.35;
 
 /**
- * CallScreen — FaceTime / iOS Phone pattern: flat black, no gradients,
+ * CallScreen — FaceTime / iOS Phone pattern with Instagram's call-screen
+ * touches: a top "Sparks Voice – 03:08" label like Instagram's
+ * "Instagram Audio – 15:04", the peer's photo heavily blurred and
+ * darkened as the audio-call backdrop, one bottom row holding mute,
+ * video, speaker and the red end button, and a blue Accept button
+ * (Instagram's Accept is blue, not green). Flat black, no gradients,
  * no decoration. The call IS the content, so nothing competes with the
  * person you are talking to: a big photo, the name with their verified
  * tick, the status, and the buttons — that is the whole screen.
@@ -126,8 +131,46 @@ export function CallScreen({
             ? formatDuration(callDurationSec)
             : "";
 
+  // Instagram-style top label: "Sparks Voice – 03:08", like Instagram's
+  // "Instagram Audio – 15:04". The live timer lives here once the call
+  // is active, so the status line under the name only shows a state
+  // (Ringing… / Connecting… / Reconnecting…) and stays empty once the
+  // call is connected — no duplicated timer anywhere.
+  const topLabel =
+    `Sparks ${isVideo ? "Video" : "Voice"}` +
+    (isActive ? ` – ${formatDuration(callDurationSec)}` : "");
+  const showStatus = Boolean(error) || reconnecting || isRinging || phase === "connecting";
+
   return (
     <div className="fixed inset-0 z-[100] flex flex-col" style={{ background: "#000000" }}>
+      {/* Instagram audio-screen backdrop: the peer's photo, heavily
+          blurred and darkened, behind everything. Flat black when
+          there is no photo. Never shown over live remote video. */}
+      {!remoteVideoVisible && otherUserAvatar && (
+        <>
+          <div
+            className="absolute inset-0"
+            aria-hidden
+            style={{
+              backgroundImage: `url(${otherUserAvatar})`,
+              backgroundSize: "cover",
+              backgroundPosition: "center",
+              filter: "blur(40px) brightness(0.45)",
+              transform: "scale(1.25)",
+            }}
+          />
+          <div className="absolute inset-0" aria-hidden style={{ background: "rgba(0,0,0,0.55)" }} />
+        </>
+      )}
+      {/* Top label — Instagram puts "Instagram Audio – 15:04" here. */}
+      <div
+        className="absolute top-0 left-0 right-0 z-10 flex justify-center pointer-events-none"
+        style={{ paddingTop: "max(16px, env(safe-area-inset-top, 0px))" }}
+      >
+        <span className="text-footnote font-medium" style={{ color: "rgba(255,255,255,0.6)" }}>
+          {topLabel}
+        </span>
+      </div>
       {isVideo && (
         <video
           ref={remoteVideoRef}
@@ -153,7 +196,7 @@ export function CallScreen({
       >
         {(!isVideo || !isActive || !remoteStream) && (
           <div className="mb-6">
-            <Avatar name={otherUserName} src={otherUserAvatar} size={128} />
+            <Avatar name={otherUserName} src={otherUserAvatar} size={160} />
           </div>
         )}
         {/* The peer's name with their verified tick — the badge the
@@ -176,22 +219,17 @@ export function CallScreen({
             />
           )}
         </h1>
-        <p className="text-white/75 text-body mt-2 text-center flex items-center justify-center gap-2">
-          {reconnecting && (
-            <span
-              aria-hidden
-              className="inline-block w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin"
-            />
-          )}
-          {error ?? statusLabel}
-        </p>
-        {/* Call-type chip — flat translucent pill, so it is obvious at a
-            glance whether this is voice or video. No glass, no blur,
-            no border, no glow. */}
-        <span className="mt-4 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-white text-caption font-medium" style={{ background: "rgba(255,255,255,0.16)" }}>
-          {isVideo ? <Video size={14} strokeWidth={2} /> : <Phone size={14} strokeWidth={2} />}
-          {isVideo ? "Video call" : "Voice call"}
-        </span>
+        {showStatus && (
+          <p className="text-white/75 text-body mt-2 text-center flex items-center justify-center gap-2">
+            {reconnecting && (
+              <span
+                aria-hidden
+                className="inline-block w-4 h-4 rounded-full border-2 border-white/30 border-t-white animate-spin"
+              />
+            )}
+            {error ?? statusLabel}
+          </p>
+        )}
         {isVideo && isActive && !remoteStream && (
           <p className="text-white/50 text-body mt-3">Waiting for video…</p>
         )}
@@ -216,12 +254,12 @@ export function CallScreen({
 
       <div className="flex-1" />
 
-      {/* Controls float directly on the black background — no frosted
-          bar, no card, no glow. FaceTime puts the buttons on the
-          background itself; the person is the content, the buttons
-          just sit under them. */}
+      {/* Controls sit in one row on the background — no frosted bar,
+          no card, no glow. Instagram puts mute, video, speaker and
+          the red end button in a single bottom row; the person is the
+          content, the buttons just sit under them. */}
       <div
-        className="relative z-10 mx-4 mb-4 px-4 pt-5"
+        className="relative z-10 px-4 pt-5"
         style={{ paddingBottom: "max(20px, env(safe-area-inset-bottom, 0px))" }}
       >
         {isRinging && phase === "incoming-ringing" ? (
@@ -231,41 +269,36 @@ export function CallScreen({
                 className="w-[72px] h-[72px] rounded-full flex items-center justify-center"
                 style={{ background: "#FF3B30" }}
               >
-                <PhoneOff size={30} color="white" strokeWidth={2} />
+                <PhoneOff size={22} color="white" strokeWidth={2} />
               </div>
               <span className="text-white text-caption font-medium">Decline</span>
             </button>
             <button onClick={onAccept} className="flex flex-col items-center gap-2.5 active:scale-95 transition-transform duration-200" aria-label="Accept call">
               <div
                 className="w-[72px] h-[72px] rounded-full flex items-center justify-center"
-                style={{ background: "#34C759" }}
+                style={{ background: "#007AFF" }}
               >
-                <Phone size={30} color="white" strokeWidth={2} />
+                <Phone size={22} color="white" strokeWidth={2} />
               </div>
               <span className="text-white text-caption font-medium">Accept</span>
             </button>
           </div>
         ) : (
-          <div className="flex flex-col items-center gap-5">
-            <div className="flex items-center justify-center gap-4">
-              <CallControlButton active={muted} onClick={onToggleMute} icon={muted ? MicOff : Mic} label={muted ? "Unmute" : "Mute"} />
-              {isVideo && (
-                <CallControlButton active={cameraOff} onClick={onToggleCamera} icon={cameraOff ? VideoOff : Video} label="Camera" />
-              )}
-              {isVideo && (
-                <CallControlButton active={false} onClick={onSwitchCamera} icon={SwitchCamera} label="Flip" />
-              )}
-              <CallControlButton active={!speakerOn} onClick={onToggleSpeaker} icon={speakerOn ? Volume2 : VolumeX} label="Speaker" />
-            </div>
-            <button
-              onClick={onHangUp}
-              aria-label="End call"
-              className="w-[72px] h-[72px] rounded-full flex items-center justify-center active:scale-95 transition-transform duration-200"
-              style={{ background: "#FF3B30" }}
-            >
-              <PhoneOff size={30} color="white" strokeWidth={2} />
+          <div className="flex items-center justify-center gap-2.5">
+            <CallControlButton active={muted} onClick={onToggleMute} icon={muted ? MicOff : Mic} label={muted ? "Unmute" : "Mute"} />
+            {isVideo && (
+              <CallControlButton active={cameraOff} onClick={onToggleCamera} icon={cameraOff ? VideoOff : Video} label="Camera" />
+            )}
+            {isVideo && (
+              <CallControlButton active={false} onClick={onSwitchCamera} icon={SwitchCamera} label="Flip" />
+            )}
+            <CallControlButton active={speakerOn} onClick={onToggleSpeaker} icon={speakerOn ? Volume2 : VolumeX} label="Speaker" />
+            <button onClick={onHangUp} aria-label="End call" className="flex flex-col items-center gap-2 active:scale-95 transition-transform duration-200">
+              <div className="w-14 h-14 rounded-full flex items-center justify-center" style={{ background: "#FF3B30" }}>
+                <PhoneOff size={22} color="white" strokeWidth={2} />
+              </div>
+              <span className="text-white text-caption font-medium">End</span>
             </button>
-            <span className="text-white/60 text-caption font-medium pb-1">End call</span>
           </div>
         )}
       </div>
