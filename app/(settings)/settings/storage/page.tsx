@@ -58,9 +58,9 @@ export default function StorageSettingsPage() {
               {/* Hero — total used, glass tile with sheen. */}
               <div className="glass-card glass-sheen rounded-[28px] px-5 py-7 flex flex-col items-center text-center">
                 <div className="glass w-[76px] h-[76px] rounded-full flex items-center justify-center mb-4" style={{ background: "rgba(0,122,255,0.12)" }}>
-                  <HardDrive size={34} color="var(--color-blue)" strokeWidth={1.7} />
+                  <HardDrive size={36} color="var(--color-blue)" strokeWidth={1.7} />
                 </div>
-                <span className="text-title font-bold" style={{ fontSize: 32, lineHeight: "38px" }}>{formatBytes(usage?.total_bytes ?? 0)}</span>
+                <span className="text-title font-bold" style={{ fontSize: 34, lineHeight: "42px" }}>{formatBytes(usage?.total_bytes ?? 0)}</span>
                 <span className="text-body mt-1" style={{ color: "var(--color-gray-1)" }}>Total Storage Used</span>
                 <span className="text-caption mt-2" style={{ color: "var(--color-gray-1)" }}>
                   Media you uploaded — files others sent you are counted on their side.

@@ -1,17 +1,14 @@
 /**
  * app/(profile)/profile/[userId]/page.tsx
- * Another user's profile — TikTok layout, from the owner's own
- * TikTok profile (@svbeer_, sent 2026-12-08 as the reference).
- *
- * Top bar: back on the left, Sparks' own custom share mark + 3-dots
- * on the right. Below: name left + big avatar right, stats row
- * (Connections / Days / Sparks), script bio, tappable link row, then
- * the actions (Spark request / Message, voice, video). The tab bar
- * appears only when there are shared photos (Media opens the full
- * image viewer; About scrolls to the About list) — no fake tabs.
- * NO recent-images grid on the profile at all (the owner's order):
- * photos live behind the Media tab in the full viewer. About
- * (username / joined / location), then Block (two taps, as before).
+ * Another user's profile — simple, like the owner's TikTok sample,
+ * and nothing more. The page is just the header (back on the left,
+ * 3-dots on the right; name + tick, @username, big avatar, stats
+ * close together, bio in the normal system font, tappable link row)
+ * and the actions (Spark request / Message, voice, video). That is
+ * all. NO recent-images grid, no tab bar, no About section, no
+ * Block row on the page — those live in the 3-dots menu (Share
+ * profile, Shared media when photos exist, About account, Report
+ * user, Block user).
  *
  * The Sparks stat is friend-gated (migration 0055, Snapchat-like):
  * it shows only when the server says the viewer may see it (owner's
@@ -20,21 +17,21 @@
  * The detailed "Why I earned" history stays private (own profile
  * only) and is never shown here.
  *
- * The 3-dot menu holds Share profile, About account, Report user
- * and Block user. Block is always two taps, so it can never happen
- * by accident. The bottom Block row runs the same two-tap flow.
+ * Block is always two taps, so it can never happen by accident.
+ * The menu's Block row runs the same two-tap flow as the page used
+ * to — it just lives in the menu now.
  */
 "use client";
 
-import { useEffect, useState, useCallback, useRef } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useParams, useRouter } from "next/navigation";
 import { ChevronLeft, Share2, Pencil, Phone, Video, Ban, X, MoreHorizontal, Info, Flag, LayoutGrid } from "lucide-react";
 import { StatusBar } from "@/components/layout/StatusBar";
+import { BottomNav } from "@/components/layout/BottomNav";
 import { ShareProfileSheet } from "@/components/profile/ShareProfileSheet";
+import { AboutSheet } from "@/components/profile/AboutSheet";
 import { ReportSheet } from "@/components/report/ReportSheet";
 import { ProfileHeader, daysOnSparks } from "@/components/profile/ProfileHeader";
-import { SectionLabel, GroupedList, ListRow, ProfileTabBar } from "@/components/profile/ProfileSections";
-import { ShareIcon } from "@/components/brand/ShareIcon";
 import { SparkRequestButton } from "@/components/spark/SparkRequestButton";
 import { ImageViewer, type ViewerImage } from "@/components/chat/ImageViewer";
 import { createClient } from "@/lib/supabase";
@@ -74,6 +71,7 @@ export default function PublicProfilePage() {
   const [mediaItems, setMediaItems] = useState<{ id: string; mediaPath: string; url: string; senderId: string; createdAt: string; fileName: string }[]>([]);
   const [mediaLoading, setMediaLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [aboutOpen, setAboutOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [viewerIndex, setViewerIndex] = useState<number | null>(null);
   const [blocked, setBlocked] = useState(false);
@@ -83,9 +81,6 @@ export default function PublicProfilePage() {
   const [nickDraft, setNickDraft] = useState("");
   const [nickSaving, setNickSaving] = useState(false);
   const { placeCall } = useCallActions();
-  // The About section sits below the tab bar — the menu's "About
-  // account" row and the About tab both scroll to it.
-  const aboutRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -237,16 +232,31 @@ export default function PublicProfilePage() {
           onClick={() => { setMenuOpen(false); setShareOpen(true); }}
           className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left"
         >
-          <Share2 size={19} color="var(--color-blue)" strokeWidth={1.8} />
+          <Share2 size={20} color="var(--color-blue)" strokeWidth={1.8} />
           <span className="text-body" style={{ color: "var(--color-black)" }}>Share profile</span>
         </button>
+        {/* Shared media lives in the menu, not on the page — and only
+            when photos exist, so the row is never dead. */}
+        {!mediaLoading && mediaItems.length > 0 && (
+          <>
+            <div className="ml-4" style={{ height: 1, background: "var(--hairline)" }} />
+            <button
+              type="button"
+              onClick={() => { setMenuOpen(false); setViewerIndex(0); }}
+              className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left"
+            >
+              <LayoutGrid size={20} color="var(--color-blue)" strokeWidth={1.8} />
+              <span className="text-body" style={{ color: "var(--color-black)" }}>Shared media</span>
+            </button>
+          </>
+        )}
         <div className="ml-4" style={{ height: 1, background: "var(--hairline)" }} />
         <button
           type="button"
-          onClick={() => { setMenuOpen(false); aboutRef.current?.scrollIntoView({ behavior: "smooth" }); }}
+          onClick={() => { setMenuOpen(false); setAboutOpen(true); }}
           className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left"
         >
-          <Info size={19} color="var(--color-blue)" strokeWidth={1.8} />
+          <Info size={20} color="var(--color-blue)" strokeWidth={1.8} />
           <span className="text-body" style={{ color: "var(--color-black)" }}>About account</span>
         </button>
         {!isSelf && (
@@ -257,7 +267,7 @@ export default function PublicProfilePage() {
               onClick={() => { setMenuOpen(false); setReportOpen(true); }}
               className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left"
             >
-              <Flag size={19} color="var(--color-red)" strokeWidth={1.8} />
+              <Flag size={20} color="var(--color-red)" strokeWidth={1.8} />
               <span className="text-body font-medium" style={{ color: "var(--color-red)" }}>
                 Report user
               </span>
@@ -269,7 +279,7 @@ export default function PublicProfilePage() {
               disabled={blockBusy}
               className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left disabled:opacity-50"
             >
-              <Ban size={19} color="var(--color-red)" strokeWidth={1.8} />
+              <Ban size={20} color="var(--color-red)" strokeWidth={1.8} />
               <span className="text-body font-medium" style={{ color: blocked ? "var(--color-blue)" : "var(--color-red)" }}>
                 {blocked ? "Unblock user" : blockArmed ? "Confirm block" : "Block user"}
               </span>
@@ -293,8 +303,8 @@ export default function PublicProfilePage() {
     <div className="h-full w-full flex flex-col overflow-hidden" style={{ background: "var(--color-background)" }}>
       <StatusBar />
 
-      {/* Top bar — TikTok-style, icons only: back on the left,
-          Sparks' own share mark + 3-dots on the right. */}
+      {/* Top bar — icons only: back on the left, 3-dots on the right.
+          Both are the standard 22px. */}
       <div className="flex items-center justify-between px-4 pt-3 flex-shrink-0">
         <button
           onClick={() => router.back()}
@@ -304,13 +314,6 @@ export default function PublicProfilePage() {
           <ChevronLeft size={22} color="var(--color-blue)" strokeWidth={2} />
         </button>
         <div className="flex items-center">
-          <button
-            onClick={() => setShareOpen(true)}
-            className="pressable w-11 h-11 rounded-full flex items-center justify-center"
-            aria-label="Share profile"
-          >
-            <ShareIcon size={22} color="var(--color-black)" />
-          </button>
           <div className="relative">
             <button
               onClick={() => setMenuOpen(true)}
@@ -350,6 +353,7 @@ export default function PublicProfilePage() {
             premium={profile.is_premium}
             avatarUrl={profile.avatar_url}
             bio={profile.bio}
+            website={profile.website}
             stats={{
               connections: sparkConnections,
               days: daysOnSparks(profile.created_at),
@@ -365,14 +369,14 @@ export default function PublicProfilePage() {
                   className="pressable w-7 h-7 rounded-full flex items-center justify-center ml-0.5"
                   style={{ background: "var(--color-gray-3)" }}
                 >
-                  <Pencil size={13} color="var(--color-gray-1)" strokeWidth={1.8} />
+                  <Pencil size={14} color="var(--color-gray-1)" strokeWidth={1.8} />
                 </button>
               ) : undefined
             }
             actions={
               blocked ? (
                 <p className="text-body" style={{ color: "var(--color-gray-1)" }}>
-                  You blocked {firstName}. Unblock below to message or call them again.
+                  You blocked {firstName}. Unblock from the menu to message or call them again.
                 </p>
               ) : (
                 /* One 48px action height, one row, nothing squeezed:
@@ -410,69 +414,11 @@ export default function PublicProfilePage() {
               )
             }
           />
-          {nickname && (
-            <p className="mt-2" style={{ color: "var(--color-gray-1)", fontSize: 13, lineHeight: "18px" }}>
-              Real name: {profile.full_name} (nickname only you can see)
-            </p>
-          )}
-
-          {/* Tab bar — only when there are shared photos: Media opens
-              the full image viewer, About scrolls to the About list.
-              No photos, no tab bar — no fake tabs. */}
-          {!mediaLoading && mediaItems.length > 0 && (
-            <ProfileTabBar
-              tabs={[
-                { id: "media", icon: LayoutGrid, label: "Shared media", onClick: () => setViewerIndex(0) },
-                { id: "about", icon: Info, label: "About account", onClick: () => aboutRef.current?.scrollIntoView({ behavior: "smooth" }) },
-              ]}
-            />
-          )}
-
-          {/* About — username, joined, location. Connections lives
-              in the stats row above, not repeated here. */}
-          <div ref={aboutRef}>
-            <SectionLabel>About</SectionLabel>
-            <GroupedList>
-              <ListRow label="Username" value={`@${profile.username}`} />
-              <ListRow label="Joined" value={formatJoinDate(profile.created_at)} />
-              {profile.location && (
-                <ListRow label="Location" value={profile.location} />
-              )}
-            </GroupedList>
-          </div>
-
-          {/* Block — the one real safety action. Two taps to block, so
-              it can never happen by accident; tap again to unblock. */}
-          {!isSelf && (
-            <div className="pt-6">
-              <GroupedList>
-                <button
-                  onClick={handleBlockToggle}
-                  disabled={blockBusy}
-                  className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left disabled:opacity-50"
-                >
-                  <Ban size={20} color="var(--color-red)" strokeWidth={1.8} />
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-body font-medium whitespace-normal" style={{ color: "var(--color-black)" }}>
-                      {blocked ? `Unblock ${firstName}` : `Block ${firstName}`}
-                    </span>
-                    <span className="block text-caption whitespace-normal break-words" style={{ color: "var(--color-gray-1)", lineHeight: "18px" }}>
-                      {blocked
-                        ? "They can't message or call you right now."
-                        : "They won't be able to message or call you."}
-                    </span>
-                  </span>
-                  <span
-                    className="text-body font-semibold flex-shrink-0 whitespace-nowrap"
-                    style={{ color: blockArmed ? "var(--color-red)" : "var(--color-blue)" }}
-                  >
-                    {blocked ? "Unblock" : blockArmed ? "Confirm" : "Block"}
-                  </span>
-                </button>
-              </GroupedList>
-            </div>
-          )}
         </div>
+      </div>
+
+      <div className="md:hidden relative z-10">
+        <BottomNav />
       </div>
 
       <ShareProfileSheet
@@ -480,6 +426,21 @@ export default function PublicProfilePage() {
         onClose={() => setShareOpen(false)}
         userId={profile.id}
         username={profile.username}
+      />
+
+      {/* About — from the 3-dots menu, not a section on the page.
+          When you set a nickname, the header shows it, so the sheet
+          also carries the real name. */}
+      <AboutSheet
+        open={aboutOpen}
+        onClose={() => setAboutOpen(false)}
+        title="About account"
+        rows={[
+          ...(nickname ? [{ label: "Real name", value: profile.full_name }] : []),
+          { label: "Username", value: `@${profile.username}` },
+          { label: "Joined", value: formatJoinDate(profile.created_at) },
+          ...(profile.location ? [{ label: "Location", value: profile.location }] : []),
+        ]}
       />
 
       {/* 3-dot menu — phone: the iOS action sheet. Desktop gets the

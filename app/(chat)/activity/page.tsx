@@ -65,16 +65,16 @@ function RowSkeleton() {
 function NotificationIcon({ type }: { type: AppNotification["type"] }) {
   const icon = (() => {
     switch (type) {
-      case "message": return <MessageCircle size={19} strokeWidth={1.8} />;
-      case "spark_request": return <UserPlus size={19} strokeWidth={1.8} />;
-      case "spark_accepted": return <UserCheck size={19} strokeWidth={1.8} />;
-      case "mention": return <AtSign size={19} strokeWidth={1.8} />;
-      case "verification": return <ShieldCheck size={19} strokeWidth={1.8} />;
-      case "warning": return <AlertTriangle size={19} strokeWidth={1.8} />;
-      case "report_update": return <Flag size={19} strokeWidth={1.8} />;
-      case "verification_update": return <BadgeCheck size={19} strokeWidth={1.8} />;
-      case "appeal_update": return <Scale size={19} strokeWidth={1.8} />;
-      case "account_status": return <User size={19} strokeWidth={1.8} />;
+      case "message": return <MessageCircle size={20} strokeWidth={1.8} />;
+      case "spark_request": return <UserPlus size={20} strokeWidth={1.8} />;
+      case "spark_accepted": return <UserCheck size={20} strokeWidth={1.8} />;
+      case "mention": return <AtSign size={20} strokeWidth={1.8} />;
+      case "verification": return <ShieldCheck size={20} strokeWidth={1.8} />;
+      case "warning": return <AlertTriangle size={20} strokeWidth={1.8} />;
+      case "report_update": return <Flag size={20} strokeWidth={1.8} />;
+      case "verification_update": return <BadgeCheck size={20} strokeWidth={1.8} />;
+      case "appeal_update": return <Scale size={20} strokeWidth={1.8} />;
+      case "account_status": return <User size={20} strokeWidth={1.8} />;
     }
   })();
   return (

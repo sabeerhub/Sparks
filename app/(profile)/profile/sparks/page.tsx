@@ -110,8 +110,8 @@ export default function MySparksPage() {
                 className="text-center font-bold mt-1"
                 style={{
                   color: "var(--color-black)",
-                  fontSize: 42,
-                  lineHeight: "52px",
+                  fontSize: 34,
+                  lineHeight: "42px",
                 }}
               >
                 {total.toLocaleString()} Sparks

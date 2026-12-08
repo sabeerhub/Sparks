@@ -103,7 +103,7 @@ export function BottomNav() {
               )}
               <span className="relative z-10 flex flex-col items-center gap-0.5">
                 <tab.icon
-                  size={22}
+                  size={24}
                   style={{ color: active ? "#FFFFFF" : "var(--color-gray-1)" }}
                   strokeWidth={active ? 2 : 1.8}
                 />

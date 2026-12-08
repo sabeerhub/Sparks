@@ -56,7 +56,7 @@ export default function SettingsLayout({ children }: { children: ReactNode }) {
                   ? { background: "rgba(0,122,255,0.12)", color: "var(--color-blue)" }
                   : { color: "var(--color-black)" }}
               >
-                <Icon size={19} color={active ? "var(--color-blue)" : "var(--color-gray-1)"} strokeWidth={1.8} />
+                <Icon size={20} color={active ? "var(--color-blue)" : "var(--color-gray-1)"} strokeWidth={1.8} />
                 {label}
               </Link>
             );

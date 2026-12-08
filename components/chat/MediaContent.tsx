@@ -106,7 +106,7 @@ export function MediaContent({ contentType, mediaPath, fileName, isMine, senderN
         className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
         style={{ background: isMine ? "rgba(255,255,255,0.2)" : "rgba(0,122,255,0.15)" }}
       >
-        <FileText size={18} color={isMine ? "white" : "var(--color-blue)"} strokeWidth={1.8} />
+        <FileText size={16} color={isMine ? "white" : "var(--color-blue)"} strokeWidth={1.8} />
       </div>
       <span
         className="text-body font-medium truncate"

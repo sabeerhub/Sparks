@@ -138,7 +138,7 @@ export default function CallsPage() {
             {!loading && history.length > 0 && (
               <div>
                 <div className="flex items-center gap-2 rounded-full px-4 py-2.5 mb-3" style={{ background: "var(--color-gray-2)" }}>
-                  <Search size={18} color="var(--color-gray-1)" strokeWidth={2} />
+                  <Search size={16} color="var(--color-gray-1)" strokeWidth={2} />
                   <input
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}

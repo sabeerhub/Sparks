@@ -59,7 +59,7 @@ export function ChartBars({ data }: { data: { label: string; value: number }[] }
               x={x + barWidth / 2}
               y={y - 6}
               textAnchor="middle"
-              fontSize={12}
+              fontSize={11}
               fill="var(--color-gray-1)"
             >
               {point.value}
@@ -69,7 +69,7 @@ export function ChartBars({ data }: { data: { label: string; value: number }[] }
                 x={x + barWidth / 2}
                 y={height - 6}
                 textAnchor="middle"
-                fontSize={12}
+                fontSize={11}
                 fill="var(--color-gray-1)"
               >
                 {point.label}

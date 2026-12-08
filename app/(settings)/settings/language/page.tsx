@@ -22,7 +22,7 @@ export default function LanguageSettingsPage() {
                   <div className="text-body font-medium">English</div>
                   <div className="text-caption mt-0.5" style={{ color: "var(--color-gray-1)" }}>The language Sparks is shown in.</div>
                 </div>
-                <Check size={19} color="var(--color-blue)" strokeWidth={2.4} className="flex-shrink-0" />
+                <Check size={20} color="var(--color-blue)" strokeWidth={2.4} className="flex-shrink-0" />
               </div>
             </SettingsCard>
             <p className="text-caption mt-2 px-2" style={{ color: "var(--color-gray-1)" }}>

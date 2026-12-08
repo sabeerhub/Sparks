@@ -13,6 +13,19 @@ import type { Profile } from "@/types";
 const supabase = createClient();
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024; // 5MB
 const MAX_BIO_LENGTH = 150;
+const MAX_LINK_LENGTH = 200;
+
+/** A link is valid only as a real URL. Accepts with or without a
+ * scheme — prepends https:// when missing, so the tap on the
+ * profile always opens the browser. Returns null for empty; throws
+ * for text that is not a URL. */
+function normalizeWebsite(raw: string): string | null {
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const withScheme = /^https?:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`;
+  new URL(withScheme); // throws when it is not a URL
+  return withScheme;
+}
 
 export default function EditProfilePage() {
   const router = useRouter();
@@ -22,6 +35,7 @@ export default function EditProfilePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [fullName, setFullName] = useState("");
   const [bio, setBio] = useState("");
+  const [website, setWebsite] = useState("");
   const [location, setLocation] = useState("");
   const [avatarPreview, setAvatarPreview] = useState<string | null>(null);
   const [cropSrc, setCropSrc] = useState<string | null>(null);
@@ -46,6 +60,7 @@ export default function EditProfilePage() {
       setProfile(p);
       setFullName(p?.full_name ?? "");
       setBio(p?.bio ?? "");
+      setWebsite(p?.website ?? "");
       setLocation(p?.location ?? "");
       setAvatarPreview(p?.avatar_url ?? null);
       setLoading(false);
@@ -100,12 +115,20 @@ export default function EditProfilePage() {
       setError("Name can't be empty.");
       return;
     }
+    let normalizedWebsite: string | null = null;
+    try {
+      normalizedWebsite = normalizeWebsite(website);
+    } catch {
+      setError("That link doesn't look right. Check it and try again.");
+      return;
+    }
     setError("");
     setSaving(true);
     try {
       await updateOwnProfile(userId, {
         full_name: fullName.trim(),
         bio: bio.trim() || null,
+        website: normalizedWebsite,
         location: location.trim() || null,
       });
       router.push("/profile");
@@ -233,6 +256,26 @@ export default function EditProfilePage() {
                 placeholder="Tell people a little about yourself"
                 rows={3}
                 className="w-full text-body outline-none bg-transparent resize-none leading-relaxed"
+              />
+            </div>
+
+            {/* Link — one link, shown as a tappable row under the bio
+                on the profile. With or without https:// — the app
+                adds it when saving, so the tap always works. */}
+            <div
+              className="rounded-2xl p-5"
+              style={{ background: "var(--color-surface)", border: "1px solid var(--hairline)" }}
+            >
+              <label className="text-caption font-semibold uppercase tracking-wide block mb-2" style={{ color: "var(--color-gray-1)" }}>Link</label>
+              <input
+                value={website}
+                onChange={(e) => setWebsite(e.target.value)}
+                maxLength={MAX_LINK_LENGTH}
+                placeholder="https://your-link.com"
+                autoCapitalize="off"
+                autoCorrect="off"
+                inputMode="url"
+                className="w-full text-body outline-none bg-transparent"
               />
             </div>
 

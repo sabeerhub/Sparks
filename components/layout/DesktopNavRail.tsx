@@ -95,7 +95,7 @@ export function DesktopNavRail() {
             title={label}
           >
             <span className="relative">
-              <Icon size={22} color={active ? "var(--color-blue)" : "var(--color-gray-1)"} strokeWidth={active ? 2 : 1.8} />
+              <Icon size={24} color={active ? "var(--color-blue)" : "var(--color-gray-1)"} strokeWidth={active ? 2 : 1.8} />
               {count > 0 && (
                 <span className="absolute -top-1.5 -right-2.5 min-w-4 h-4 px-1 rounded-full flex items-center justify-center text-[10px] font-bold text-white" style={{ background: "var(--color-blue)" }}>
                   {count > 9 ? "9+" : count}

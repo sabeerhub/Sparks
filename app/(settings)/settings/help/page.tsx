@@ -18,7 +18,7 @@ export default function HelpSupportPage() {
             <SettingsCard>
               <a href="mailto:support@sparkschat.app" className="pressable flex items-center gap-3 px-4 py-4">
                 <span className="glass w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: "rgba(0,122,255,0.12)" }}>
-                  <Mail size={19} color="var(--color-blue)" strokeWidth={1.8} />
+                  <Mail size={20} color="var(--color-blue)" strokeWidth={1.8} />
                 </span>
                 <span className="flex-1 min-w-0">
                   <span className="block text-body font-medium">Email Support</span>

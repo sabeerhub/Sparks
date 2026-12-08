@@ -91,7 +91,7 @@ export default function NewChatPage() {
             aria-label="Close"
             className="glass pressable w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0"
           >
-            <X size={18} color="var(--color-gray-1)" strokeWidth={2} />
+            <X size={16} color="var(--color-gray-1)" strokeWidth={2} />
           </button>
         </div>
         <div className="glass-input flex items-center gap-2 rounded-full px-4 py-2">

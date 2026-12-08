@@ -251,7 +251,7 @@ export function AdminMfaCard() {
               }}
             >
               <ShieldCheck
-                size={19}
+                size={20}
                 color={state.kind === "on" ? "var(--color-green)" : "var(--color-orange)"}
                 strokeWidth={1.8}
               />
@@ -420,7 +420,7 @@ export function AdminMfaCard() {
           {state.kind === "on" && (
             <div className="space-y-3">
               <div className="flex items-center gap-3">
-                <KeyRound size={19} color="var(--color-blue)" strokeWidth={1.8} />
+                <KeyRound size={20} color="var(--color-blue)" strokeWidth={1.8} />
                 <div className="flex-1">
                   <div className="text-body font-medium">
                     {state.factor.friendlyName ?? "Authenticator app"}

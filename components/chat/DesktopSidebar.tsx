@@ -244,7 +244,7 @@ export function DesktopSidebar() {
             >
               {archivedCount}
             </span>
-            <ChevronRight size={18} color="var(--color-gray-1)" strokeWidth={2} />
+            <ChevronRight size={16} color="var(--color-gray-1)" strokeWidth={2} />
           </button>
         )}
         {loading && filtered.length === 0 ? (

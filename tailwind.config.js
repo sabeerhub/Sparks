@@ -25,20 +25,31 @@ module.exports = {
         background: "var(--color-background)",
       },
       // ─── v1.2.0 unified type scale ─────────────────────────────────────
-      // One size per job, used everywhere: title for screen/section titles,
-      // body for all reading text and labels, caption for timestamps, meta
-      // and footnotes. (The landing hero is the single exception: it uses
-      // the .text-display class in globals.css.) Notification badges keep
-      // their 9–10px micro size — a badge is not body copy.
-      // 2026-12-08 (Profile v2): these values were 24/16/12 while
-      // globals.css defined .text-title/.text-body/.text-caption as
-      // 26/17/13 — the CSS won at runtime, so the config lied. Aligned
-      // here to the real scale (26/17/13). No visual change; one
-      // source of truth from now on. New sizes go through this scale,
-      // never a one-off inline number.
+      // One size per job, used everywhere (Apple's scale, nothing else):
+      // largeTitle 34 for big numbers/totals, title 28 for screen
+      // titles, body 17 for all reading text and labels, callout 16,
+      // subhead 15, footnote 13 for small text, caption 11 for badge
+      // numbers and nav labels (those use text-[11px] directly).
+      // NOTE: the `caption` utility below renders at 13px, not 11px —
+      // that is Apple footnote, and it is what the whole app already
+      // uses for small text (timestamps, hints, meta) in 60+ files.
+      // Renaming it would touch every file for zero visual benefit,
+      // so the class name stays and the value stays 13. True 11px
+      // captions live in text-[11px] where they belong. (The landing
+      // hero is the single exception: it uses the .text-display class
+      // in globals.css.) Notification badges keep their 9–10px micro
+      // size — a badge is not body copy.
+      // 2026-12-08 (font standardisation): title was 26px — not an
+      // Apple size — so it is now 28 (Title 1). The CSS .text-title
+      // was changed to match; config and CSS must always agree.
+      // New sizes go through this scale, never a one-off inline number.
       fontSize: {
-        title: ["26px", { lineHeight: "32px", letterSpacing: "-0.02em", fontWeight: "700" }],
+        largeTitle: ["34px", { lineHeight: "41px", letterSpacing: "-0.02em", fontWeight: "700" }],
+        title: ["28px", { lineHeight: "34px", letterSpacing: "-0.02em", fontWeight: "700" }],
         body: ["17px", { lineHeight: "26px" }],
+        callout: ["16px", { lineHeight: "22px" }],
+        subhead: ["15px", { lineHeight: "20px" }],
+        footnote: ["13px", { lineHeight: "18px" }],
         caption: ["13px", { lineHeight: "18px" }],
       },
       borderRadius: {

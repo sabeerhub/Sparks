@@ -79,7 +79,7 @@ export function RowIcon({
       className="glass w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0"
       style={{ background: tint }}
     >
-      <Icon size={19} color={color} strokeWidth={1.8} />
+      <Icon size={20} color={color} strokeWidth={1.8} />
     </div>
   );
 }
@@ -128,7 +128,7 @@ export function SettingsRow({
           {value}
         </span>
       )}
-      <ChevronRight size={17} color="#C7C7CC" strokeWidth={1.8} className="flex-shrink-0" />
+      <ChevronRight size={16} color="#C7C7CC" strokeWidth={1.8} className="flex-shrink-0" />
     </button>
   );
 }
@@ -219,7 +219,7 @@ export function OptionRow({
       <RowIcon icon={icon} />
       <span className="flex-1 text-body font-medium">{label}</span>
       {preview}
-      {selected && <Check size={19} color="var(--color-blue)" strokeWidth={2.4} className="flex-shrink-0" />}
+      {selected && <Check size={20} color="var(--color-blue)" strokeWidth={2.4} className="flex-shrink-0" />}
     </button>
   );
 }

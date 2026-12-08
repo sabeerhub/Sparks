@@ -113,7 +113,7 @@ export function ControlNav({ counts }: { counts?: ControlNavCounts }) {
                 style={linkStyle(active)}
               >
                 <Icon
-                  size={19}
+                  size={20}
                   color={active ? "var(--color-blue)" : "var(--color-gray-1)"}
                   strokeWidth={1.8}
                 />
@@ -129,7 +129,7 @@ export function ControlNav({ counts }: { counts?: ControlNavCounts }) {
           className="pressable flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-2xl text-body font-medium mt-4"
           style={{ color: "var(--color-black)" }}
         >
-          <MessageCircle size={19} color="var(--color-gray-1)" strokeWidth={1.8} />
+          <MessageCircle size={20} color="var(--color-gray-1)" strokeWidth={1.8} />
           Back to Chats
         </Link>
       </aside>

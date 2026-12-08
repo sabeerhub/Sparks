@@ -27,7 +27,7 @@ export default function AboutPage() {
             <SettingsCard>
               <div className="flex items-center gap-3 px-4 py-4">
                 <div className="glass w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: "rgba(0,122,255,0.12)" }}>
-                  <Info size={19} color="var(--color-blue)" strokeWidth={1.8} />
+                  <Info size={20} color="var(--color-blue)" strokeWidth={1.8} />
                 </div>
                 <span className="flex-1 text-body font-medium">Version</span>
                 <span className="text-body" style={{ color: "var(--color-gray-1)" }}>1.13.0</span>

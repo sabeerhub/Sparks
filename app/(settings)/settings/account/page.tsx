@@ -350,7 +350,7 @@ export default function AccountSettingsPage() {
                 className="pressable mt-3 w-full flex items-center justify-center gap-2 py-2.5 rounded-full text-body font-semibold disabled:opacity-60"
                 style={{ background: "var(--color-blue)", color: "#fff" }}
               >
-                <Download size={18} />
+                <Download size={20} />
                 {exporting ? "Preparing download…" : downloaded ? "Downloaded — download again" : "Download my data"}
               </button>
               <p className="text-caption mt-2 leading-relaxed" style={{ color: "var(--color-gray-1)" }}>

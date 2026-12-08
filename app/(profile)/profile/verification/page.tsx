@@ -171,7 +171,7 @@ export default function RequestVerificationPage() {
                 <ul className="mt-2 space-y-1.5">
                   {policy.evidenceList.map((item) => (
                     <li key={item} className="flex items-start gap-2 text-body" style={{ color: "var(--color-black)" }}>
-                      <FileCheck size={17} color="var(--color-blue)" strokeWidth={1.8} className="flex-shrink-0 mt-0.5" />
+                      <FileCheck size={20} color="var(--color-blue)" strokeWidth={1.8} className="flex-shrink-0 mt-0.5" />
                       <span>{item}</span>
                     </li>
                   ))}

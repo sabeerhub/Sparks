@@ -8,7 +8,7 @@
  * (search, chat list, Spark request lists, profile pages, call
  * history). The list is the union of what those screens actually
  * render: identity (id, username, full_name, avatar_url, bio,
- * location), public badges (is_verified, is_business_verified,
+ * website, location), public badges (is_verified, is_business_verified,
  * is_premium), presence (is_online, last_seen_at), and join date
  * (created_at).
  *
@@ -22,7 +22,7 @@
  * settings, read only on their own row.
  */
 export const PUBLIC_PROFILE_COLUMNS =
-  "id, username, full_name, avatar_url, bio, location, is_verified, is_business_verified, is_premium, is_online, last_seen_at, created_at";
+  "id, username, full_name, avatar_url, bio, website, location, is_verified, is_business_verified, is_premium, is_online, last_seen_at, created_at";
 
 export interface Profile {
   id: string;
@@ -30,6 +30,9 @@ export interface Profile {
   full_name: string;
   avatar_url: string | null;
   bio: string | null;
+  // Migration 0056 — the owner's link, set in Edit Profile and shown
+  // as a tappable row under the bio. One link only, nullable.
+  website: string | null;
   location: string | null;  last_seen_visible: boolean;
   online_status_visible: boolean;
   read_receipts_enabled: boolean;

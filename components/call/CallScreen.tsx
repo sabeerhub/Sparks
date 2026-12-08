@@ -159,13 +159,13 @@ export function CallScreen({
         {/* The peer's name with their verified tick — the badge the
             profile header, Settings, chats list and search already show.
             Same display rule everywhere: business → gold, else verified
-            → blue, else nothing. The name here is 30px, so the badge is
+            → blue, else nothing. The name here is 28px, so the badge is
             20 (the component default; profile uses 18 next to a 21px
             name, lists use 14). Only the PEER's badge: the local
             preview below is labelled "You" and never gets one. */}
         <h1
           className="text-white font-semibold text-center tracking-tight flex items-center justify-center gap-2"
-          style={{ fontSize: 30, lineHeight: 1.2 }}
+          style={{ fontSize: 28, lineHeight: 1.2 }}
         >
           <span>{otherUserName}</span>
           {(otherUserVerified || otherUserBusinessVerified) && (
@@ -189,7 +189,7 @@ export function CallScreen({
             glance whether this is voice or video. No glass, no blur,
             no border, no glow. */}
         <span className="mt-4 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-white text-caption font-medium" style={{ background: "rgba(255,255,255,0.16)" }}>
-          {isVideo ? <Video size={13} strokeWidth={2} /> : <Phone size={13} strokeWidth={2} />}
+          {isVideo ? <Video size={14} strokeWidth={2} /> : <Phone size={14} strokeWidth={2} />}
           {isVideo ? "Video call" : "Voice call"}
         </span>
         {isVideo && isActive && !remoteStream && (

@@ -65,7 +65,7 @@ export function ChatListItem({ item, onClick, onLongPress }: ChatListItemProps) 
           {item.isPinned && <PinGlyph />}
         </span>
         <span className="text-body truncate flex items-center gap-1.5" style={{ color: item.unreadCount ? "var(--color-black)" : "var(--color-gray-1)", fontWeight: item.unreadCount ? 500 : 400 }}>
-          {item.isMuted && <VolumeX size={13} color="var(--color-gray-1)" strokeWidth={2} className="flex-shrink-0" />}
+          {item.isMuted && <VolumeX size={14} color="var(--color-gray-1)" strokeWidth={2} className="flex-shrink-0" />}
           <span className="truncate">{truncatePreview(item.lastMessagePreview || "No messages yet")}</span>
         </span>
       </div>

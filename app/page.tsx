@@ -188,7 +188,7 @@ export default function LandingPage() {
                   <br />
                   Designed for humans.
                 </h1>
-                <p className="mt-6 text-body md:text-[18px] md:leading-[28px] text-ink/60 max-w-lg mx-auto lg:mx-0">
+                <p className="mt-6 text-body text-ink/60 max-w-lg mx-auto lg:mx-0">
                   Private, real-time conversations with an elegant
                   Apple-inspired experience. Nobody can message you until you
                   accept their Spark — every chat starts with your yes.
@@ -237,7 +237,7 @@ export default function LandingPage() {
                   {/* Floating card: a Spark was accepted — real flow, no invented person */}
                   <div className="hidden lg:flex glass rounded-[20px] px-4 py-3 items-center gap-3 absolute -left-24 top-24 z-10">
                     <span className="glass w-10 h-10 rounded-2xl flex items-center justify-center">
-                      <UserPlus size={18} color="var(--color-blue)" strokeWidth={1.8} />
+                      <UserPlus size={20} color="var(--color-blue)" strokeWidth={1.8} />
                     </span>
                     <span>
                       <span className="block text-body font-semibold text-ink">Spark accepted</span>
@@ -246,7 +246,7 @@ export default function LandingPage() {
                   </div>
                   {/* Floating pill: a real voice call */}
                   <div className="hidden lg:flex glass rounded-full px-4 py-2.5 items-center gap-2 absolute -right-10 bottom-28 z-10">
-                    <Phone size={15} color="var(--color-blue)" strokeWidth={2} />
+                    <Phone size={16} color="var(--color-blue)" strokeWidth={2} />
                     <span className="text-caption font-medium text-ink">Voice call · 04:32</span>
                   </div>
 

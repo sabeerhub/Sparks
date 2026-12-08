@@ -628,14 +628,14 @@ html[data-bubble-size="large"] { --bubble-pad-x: 20px; --bubble-pad-y: 14px; --b
 
 /* ─── v1.9.0 desktop type scale ───────────────────────────────────────────
    A PC is not a phone: on desktop widths the reading type steps up one
-   notch (body 16 → 17px, caption 12 → 13px, title 24 → 26px), and a
+   notch (body 16 → 17px, caption 12 → 13px, title 24 → 28px), and a
    saved Small font / Compact bubbles presentation defaults back to
    Medium / Standard — presentation only, the user's own saved choice
    on their phone is never changed. Below 768px nothing changes. */
 @media (min-width: 768px) {
   .text-body { font-size: 17px; line-height: 26px; }
   .text-caption { font-size: 13px; line-height: 18px; }
-  .text-title { font-size: 26px; line-height: 32px; }
+  .text-title { font-size: 28px; line-height: 34px; }
   html[data-font-size="small"] { --font-scale: 1; }
   html[data-bubble-size="compact"] { --bubble-pad-x: 16px; --bubble-pad-y: 10px; --bubble-radius: 24px; }
 }

@@ -140,7 +140,7 @@ export function ForwardSheet({ message, onClose }: ForwardSheetProps) {
             <div className="flex items-center justify-between mb-1 flex-shrink-0">
               <h2 className="text-title font-semibold">Forward to…</h2>
               <button onClick={onClose} aria-label="Close" className="w-9 h-9 rounded-full flex items-center justify-center active:bg-white/60">
-                <X size={19} color="var(--color-gray-1)" strokeWidth={2} />
+                <X size={16} color="var(--color-gray-1)" strokeWidth={2} />
               </button>
             </div>
 

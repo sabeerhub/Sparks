@@ -121,52 +121,7 @@ export function NavRow({
           {desc}
         </span>
       </span>
-      <ChevronRight size={17} color="var(--color-gray-1)" strokeWidth={1.8} />
+      <ChevronRight size={16} color="var(--color-gray-1)" strokeWidth={1.8} />
     </button>
-  );
-}
-
-/** TikTok-style tab bar: an icon row with a hairline above it and a
- * 2px ink underline under the active tab. Full-bleed (-mx-4) because
- * it always sits inside a px-4 container. Only real tabs are ever
- * passed in — a tab that leads nowhere is worse than no tab. Icons
- * 24px, inactive grey, active ink. */
-export function ProfileTabBar({
-  tabs,
-}: {
-  tabs: {
-    id: string;
-    icon: import("lucide-react").LucideIcon;
-    label: string;
-    active?: boolean;
-    onClick: () => void;
-  }[];
-}) {
-  return (
-    <div
-      className="flex items-stretch -mx-4 mt-5"
-      style={{ borderTop: "1px solid var(--hairline)" }}
-      role="tablist"
-      aria-label="Profile sections"
-    >
-      {tabs.map((tab) => {
-        const Icon = tab.icon;
-        const active = !!tab.active;
-        return (
-          <button
-            key={tab.id}
-            type="button"
-            role="tab"
-            aria-selected={active}
-            aria-label={tab.label}
-            onClick={tab.onClick}
-            className="pressable flex-1 flex items-center justify-center py-3"
-            style={{ borderBottom: active ? "2px solid var(--color-black)" : "2px solid transparent" }}
-          >
-            <Icon size={24} color={active ? "var(--color-black)" : "var(--color-gray-1)"} strokeWidth={1.8} />
-          </button>
-        );
-      })}
-    </div>
   );
 }

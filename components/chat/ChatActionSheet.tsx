@@ -146,7 +146,7 @@ function ActionRow({ icon: Icon, label, onClick, destructive, last }: ActionRowP
       className={`w-full flex items-center gap-3 px-4 py-4 row-overlay active:opacity-70 transition-opacity ${last ? "" : "border-b"}`}
       style={{ borderColor: "var(--color-gray-2)" }}
     >
-      <Icon size={19} color={color} strokeWidth={1.8} />
+      <Icon size={20} color={color} strokeWidth={1.8} />
       <span className="text-body font-medium" style={{ color }}>{label}</span>
     </button>
   );

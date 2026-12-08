@@ -405,7 +405,7 @@ export function MessageComposer({ chatId, onSend, onTyping }: MessageComposerPro
               style={{ background: "var(--color-blue)" }}
               aria-label="Send voice note"
             >
-              <Send size={17} color="white" strokeWidth={2} />
+              <Send size={22} color="white" strokeWidth={2} />
             </button>
           </div>
         )}
@@ -609,7 +609,7 @@ function AttachSheetBody({ onChoose, onClose }: { onChoose: (kind: "photo" | "do
           <span className="text-body font-medium" style={{ color: "var(--color-black)" }}>
             {row.label}
           </span>
-          <row.icon size={18} color="var(--color-gray-1)" strokeWidth={2} />
+          <row.icon size={20} color="var(--color-gray-1)" strokeWidth={2} />
         </button>
       ))}
       <button

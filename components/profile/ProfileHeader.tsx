@@ -1,26 +1,26 @@
 /**
  * components/profile/ProfileHeader.tsx
- * TikTok-style header, shared by the own profile and other-user
- * profile pages — rebuilt from the owner's own TikTok profile
- * (@svbeer_, sent 2026-12-08 as the reference).
+ * Shared header for the own profile and other-user profile pages.
  *
- * Layout, left to right like the reference: display name (bold) with
- * the verified tick sitting immediately next to it, @username under
- * the name — and the big avatar on the RIGHT, with a blue + badge on
- * the owner's own avatar (tap it to change the photo). Below: the
- * stats row (Connections / Days / Sparks), the bio in the Sparks
- * script face (Great Vibes — the brand's own calligraphy, same as
- * the wordmark), and a tappable link row when the bio contains a
- * URL. No stats that don't exist in Sparks (no followers, no likes),
- * no "Days Active" label — the stat is plain "Days" (days on Sparks,
- * back at the owner's order), no media grid on the profile at all.
+ * Simple, like the owner's TikTok sample: display name (bold) with
+ * the verified tick immediately next to it, @username under the
+ * name, big avatar on the RIGHT (blue + badge on the owner's own
+ * avatar — tap it to change the photo). Below: the stats row
+ * (Connections / Days / Sparks), the bio in the NORMAL system font
+ * (the owner decides the bio text; the app never forces a fancy
+ * font on it), and a tappable link row when the profile has a
+ * website (set in Edit Profile — the link comes ONLY from that
+ * field, never auto-extracted out of the bio). No stats that don't
+ * exist in Sparks (no followers, no likes), no "Days Active" label
+ * — the stat is plain "Days" (days on Sparks, back at the owner's
+ * order), no media grid, no About section, no tabs on the page.
  *
- * TYPE SCALE — calm and standard, one size per job (the whole app
- * had a font-sizing problem; this header uses the standard scale and
- * nothing else): name 26/800, tick 20 (slightly smaller than the
- * name, inline, vertically centred — the global standard), username
- * 15, stat number 17/700, stat label 13, bio script 20, link 15.
- * No 12px micro-text, no oversized headings.
+ * TYPE SCALE — calm and standard, one size per job: name 22/700,
+ * tick 18 (0.82x the name, inline, vertically centred — the global
+ * standard), username 15, stat number 17/700, stat label 13, bio
+ * 15 system font, link 15. No 12px micro-text, no oversized
+ * headings. Vertical spacing is tight on purpose — the page reads
+ * as one profile, not blocks floating in white space.
  */
 "use client";
 
@@ -50,16 +50,19 @@ export function daysOnSparks(createdAt: string | undefined): number {
   return Math.floor(elapsed / 86_400_000) + 1;
 }
 
-/** Split a bio into display text + a first URL (if any). The link
- * gets its own tappable row below the bio, TikTok-style, instead of
- * sitting inside the script text. Returns the URL as typed. */
-export function splitBioLink(bio: string | null | undefined): { text: string; url: string | null } {
-  if (!bio) return { text: "", url: null };
-  const match = bio.match(/https?:\/\/[^\s]+|www\.[^\s]+/i);
-  if (!match) return { text: bio.trim(), url: null };
-  const url = match[0];
-  const text = bio.replace(url, "").replace(/\s{2,}/g, " ").trim();
-  return { text, url };
+/** A link is valid only as a real URL. The edit page prepends
+ * https:// when the scheme is missing; this is the render-side
+ * safety net so a tap always opens the browser. */
+function toHref(website: string | null | undefined): string | null {
+  const raw = (website ?? "").trim();
+  if (!raw) return null;
+  const withScheme = /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+  try {
+    new URL(withScheme);
+    return withScheme;
+  } catch {
+    return null;
+  }
 }
 
 export interface ProfileStats {
@@ -80,6 +83,10 @@ interface ProfileHeaderProps {
   premium?: boolean;
   avatarUrl?: string | null;
   bio?: string | null;
+  /** The owner's link (migration 0056, set in Edit Profile). Shown
+   * as the tappable row under the bio. A URL typed inside the bio
+   * stays plain bio text — it is never pulled out of the bio. */
+  website?: string | null;
   stats: ProfileStats;
   /** Own profile only: the blue + on the avatar (change photo). */
   onAvatarPlus?: () => void;
@@ -99,13 +106,14 @@ export function ProfileHeader({
   premium = false,
   avatarUrl,
   bio,
+  website,
   stats,
   onAvatarPlus,
   actions,
   nameExtra,
 }: ProfileHeaderProps) {
-  const { text: bioText, url: bioUrl } = splitBioLink(bio);
-  const href = bioUrl ? (bioUrl.startsWith("http") ? bioUrl : `https://${bioUrl}`) : null;
+  const bioText = (bio ?? "").trim();
+  const href = toHref(website);
 
   return (
     <div className="px-4 pt-2">
@@ -114,19 +122,19 @@ export function ProfileHeader({
         <div className="min-w-0 flex-1 pt-1">
           {/* Display name + verified badge — the global standard:
               name bold, badge immediately next to it, vertically
-              centred, slightly smaller than the name (20 on a 26
-              name). Never oversized, never floating away. */}
+              centred, slightly smaller than the name (18 on a 22
+              name, 0.82x). The name must not dominate the page. */}
           <div className="flex items-center gap-1.5">
             <h1
-              className="font-extrabold truncate"
-              style={{ color: "var(--color-black)", fontSize: 26, lineHeight: "32px", letterSpacing: "-0.01em" }}
+              className="font-bold truncate"
+              style={{ color: "var(--color-black)", fontSize: 22, lineHeight: "28px", letterSpacing: "-0.01em" }}
             >
               {name || "—"}
             </h1>
             {businessVerified ? (
-              <VerifiedBadge size={20} variant="gold" />
+              <VerifiedBadge size={18} variant="gold" />
             ) : verified ? (
-              <VerifiedBadge size={20} />
+              <VerifiedBadge size={18} />
             ) : null}
             {nameExtra}
           </div>
@@ -162,9 +170,10 @@ export function ProfileHeader({
         </div>
       </div>
 
-      {/* Stats row — Connections / Days / Sparks. Sparks is null when
-          the viewer may not see it: the row just shows the other two. */}
-      <div className="flex items-center gap-6 mt-4">
+      {/* Stats row — Connections / Days / Sparks, close together
+          with one fixed even gap (16px). Sparks is null when the
+          viewer may not see it: the row just shows the other two. */}
+      <div className="flex items-center gap-4 mt-3">
         <div>
           <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 17, lineHeight: "22px" }}>
             {formatStatCount(stats.connections)}
@@ -193,19 +202,21 @@ export function ProfileHeader({
         )}
       </div>
 
-      {/* Bio — the Sparks script face (Great Vibes, the brand's own
-          calligraphy, same as the wordmark), like the reference bio. */}
+      {/* Bio — the normal system font, same as the rest of the page.
+          The user decides the bio text; the app never forces a fancy
+          font on it. */}
       {bioText && (
         <p
-          className="mt-4"
-          style={{ color: "var(--color-black)", fontFamily: "var(--font-script)", fontSize: 20, lineHeight: "28px" }}
+          className="mt-3"
+          style={{ color: "var(--color-black)", fontSize: 15, lineHeight: "22px" }}
         >
           {bioText}
         </p>
       )}
 
-      {/* Link — its own tappable row under the bio, TikTok-style. */}
-      {href && bioUrl && (
+      {/* Link — from the website field only (Edit Profile → Link).
+          Its own tappable row under the bio, like the sample. */}
+      {href && (
         <a
           href={href}
           target="_blank"
@@ -213,12 +224,12 @@ export function ProfileHeader({
           className="pressable block mt-2 truncate"
           style={{ color: "var(--color-blue)", fontSize: 15, lineHeight: "20px" }}
         >
-          {bioUrl}
+          {website?.trim()}
         </a>
       )}
 
       {/* Action buttons — rendered by the page (other profiles only). */}
-      {actions && <div className="w-full mt-5">{actions}</div>}
+      {actions && <div className="w-full mt-4">{actions}</div>}
     </div>
   );
 }

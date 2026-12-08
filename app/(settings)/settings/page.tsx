@@ -61,7 +61,7 @@ export default function SettingsPage() {
                 View and edit your profile
               </span>
             </span>
-            <ChevronRight size={18} color="#C7C7CC" strokeWidth={1.8} className="flex-shrink-0" />
+            <ChevronRight size={16} color="#C7C7CC" strokeWidth={1.8} className="flex-shrink-0" />
           </button>
 
           <div>
@@ -106,7 +106,7 @@ export default function SettingsPage() {
               className="pressable w-full flex items-center gap-3 px-4 py-4 text-left"
             >
               <span className="glass w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: "rgba(255,59,48,0.12)" }}>
-                <LogOut size={19} color="var(--color-red)" strokeWidth={1.8} />
+                <LogOut size={20} color="var(--color-red)" strokeWidth={1.8} />
               </span>
               <span className="text-body font-medium" style={{ color: "var(--color-red)" }}>Log Out</span>
             </button>

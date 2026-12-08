@@ -327,7 +327,7 @@ export default function ChatsPage() {
                   >
                     {archivedCount}
                   </span>
-                  <ChevronRight size={18} color="var(--color-gray-1)" strokeWidth={2} />
+                  <ChevronRight size={16} color="var(--color-gray-1)" strokeWidth={2} />
                 </button>
               )}
 
@@ -423,7 +423,7 @@ export default function ChatsPage() {
                                   @{user.username}
                                 </span>
                               </span>
-                              <ChevronRight size={18} color="var(--color-gray-1)" strokeWidth={2} />
+                              <ChevronRight size={16} color="var(--color-gray-1)" strokeWidth={2} />
                             </button>
                           ))}
                         </>

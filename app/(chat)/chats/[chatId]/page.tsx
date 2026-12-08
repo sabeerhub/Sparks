@@ -498,12 +498,12 @@ export default function ChatThreadPage() {
             target (v1.10.0). */}
         <div className="flex items-center gap-1 flex-shrink-0">
           <button aria-label="Search in this chat" onClick={() => setSearchOpen((s) => !s)} className="w-11 h-11 rounded-full flex items-center justify-center active:bg-white/60 active:scale-95 transition-all duration-200">
-            <SearchIcon size={19} color={searchOpen ? "var(--color-blue)" : "var(--color-gray-1)"} strokeWidth={1.8} />
+            <SearchIcon size={22} color={searchOpen ? "var(--color-blue)" : "var(--color-gray-1)"} strokeWidth={1.8} />
           </button>
           {otherUser && !isSelfChat && (
             <>
-              <button aria-label="Voice call" onClick={() => placeCall(otherUser.id, otherUser.full_name, otherUser.avatar_url, "voice", { isVerified: otherUser.is_verified, isBusinessVerified: otherUser.is_business_verified })} className="w-11 h-11 rounded-full flex items-center justify-center active:bg-white/60 active:scale-95 transition-all duration-200"><Phone size={19} color="var(--color-blue)" strokeWidth={1.8} /></button>
-              <button aria-label="Video call" onClick={() => placeCall(otherUser.id, otherUser.full_name, otherUser.avatar_url, "video", { isVerified: otherUser.is_verified, isBusinessVerified: otherUser.is_business_verified })} className="w-11 h-11 rounded-full flex items-center justify-center active:bg-white/60 active:scale-95 transition-all duration-200"><Video size={19} color="var(--color-blue)" strokeWidth={1.8} /></button>
+              <button aria-label="Voice call" onClick={() => placeCall(otherUser.id, otherUser.full_name, otherUser.avatar_url, "voice", { isVerified: otherUser.is_verified, isBusinessVerified: otherUser.is_business_verified })} className="w-11 h-11 rounded-full flex items-center justify-center active:bg-white/60 active:scale-95 transition-all duration-200"><Phone size={22} color="var(--color-blue)" strokeWidth={1.8} /></button>
+              <button aria-label="Video call" onClick={() => placeCall(otherUser.id, otherUser.full_name, otherUser.avatar_url, "video", { isVerified: otherUser.is_verified, isBusinessVerified: otherUser.is_business_verified })} className="w-11 h-11 rounded-full flex items-center justify-center active:bg-white/60 active:scale-95 transition-all duration-200"><Video size={22} color="var(--color-blue)" strokeWidth={1.8} /></button>
             </>
           )}
         </div>
@@ -530,13 +530,13 @@ export default function ChatThreadPage() {
             </span>
           ) : null}
           <button onClick={() => stepSearch(-1)} disabled={!searchResults.length} aria-label="Previous match" className="w-9 h-9 rounded-full flex items-center justify-center active:bg-white/60 disabled:opacity-30">
-            <ChevronUp size={18} color="var(--color-gray-1)" strokeWidth={2} />
+            <ChevronUp size={16} color="var(--color-gray-1)" strokeWidth={2} />
           </button>
           <button onClick={() => stepSearch(1)} disabled={!searchResults.length} aria-label="Next match" className="w-9 h-9 rounded-full flex items-center justify-center active:bg-white/60 disabled:opacity-30">
-            <ChevronDown size={18} color="var(--color-gray-1)" strokeWidth={2} />
+            <ChevronDown size={16} color="var(--color-gray-1)" strokeWidth={2} />
           </button>
           <button onClick={closeSearch} aria-label="Close search" className="w-9 h-9 rounded-full flex items-center justify-center active:bg-white/60">
-            <X size={18} color="var(--color-gray-1)" strokeWidth={2} />
+            <X size={16} color="var(--color-gray-1)" strokeWidth={2} />
           </button>
         </div>
       )}

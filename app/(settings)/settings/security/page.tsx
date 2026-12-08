@@ -42,7 +42,7 @@ function AdminControlEntry() {
       <SettingsCard>
         <Link href="/tgqqwxsuw6ymonp9" className="pressable flex items-center gap-3 px-4 py-4">
           <div className="glass w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: "rgba(0,122,255,0.1)" }}>
-            <Shield size={19} color="var(--color-blue)" strokeWidth={1.8} />
+            <Shield size={20} color="var(--color-blue)" strokeWidth={1.8} />
           </div>
           <div className="flex-1 min-w-0">
             <div className="text-body font-medium">Open Control</div>
@@ -50,7 +50,7 @@ function AdminControlEntry() {
               Manage users, verification, safety and reports.
             </div>
           </div>
-          <ChevronRight size={19} color="var(--color-gray-1)" strokeWidth={1.8} />
+          <ChevronRight size={16} color="var(--color-gray-1)" strokeWidth={1.8} />
         </Link>
       </SettingsCard>
     </div>
@@ -128,7 +128,7 @@ export default function SecurityCenterPage() {
             <SettingsCard>
               <div className="flex items-center gap-3 px-4 py-4">
                 <div className="glass w-10 h-10 rounded-2xl flex items-center justify-center flex-shrink-0" style={{ background: emailVerified ? "rgba(52,199,89,0.12)" : "rgba(255,149,0,0.12)" }}>
-                  <Mail size={19} color={emailVerified ? "var(--color-green)" : "var(--color-orange)"} strokeWidth={1.8} />
+                  <Mail size={20} color={emailVerified ? "var(--color-green)" : "var(--color-orange)"} strokeWidth={1.8} />
                 </div>
                 <div className="flex-1">
                   <div className="text-body font-medium">Email Verification</div>
@@ -208,7 +208,7 @@ export default function SecurityCenterPage() {
               className="pressable w-full flex items-center justify-center gap-2 py-3 rounded-full text-body font-semibold"
               style={{ color: "var(--color-red)" }}
             >
-              <LogOut size={17} strokeWidth={1.8} /> Log Out This Device
+              <LogOut size={20} strokeWidth={1.8} /> Log Out This Device
             </button>
           </div>
         </div>
