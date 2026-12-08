@@ -41,6 +41,8 @@ export interface CallHistoryItem extends CallRow {
   otherUserId: string;
   otherUserName: string;
   otherUserAvatar: string | null;
+  otherUserVerified: boolean;
+  otherUserBusinessVerified: boolean;
   isOutgoing: boolean;
 }
 
@@ -176,11 +178,11 @@ export async function fetchCallHistory(limit = 50): Promise<CallHistoryItem[]> {
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: profiles } = await (supabase.from("profiles") as any)
-    .select("id, full_name, avatar_url")
+    .select("id, full_name, avatar_url, is_verified, is_business_verified")
     .in("id", otherIds);
 
-  const profileById = new Map<string, { full_name: string; avatar_url: string | null }>();
-  (profiles ?? []).forEach((p: { id: string; full_name: string; avatar_url: string | null }) =>
+  const profileById = new Map<string, { full_name: string; avatar_url: string | null; is_verified: boolean; is_business_verified: boolean }>();
+  (profiles ?? []).forEach((p: { id: string; full_name: string; avatar_url: string | null; is_verified: boolean; is_business_verified: boolean }) =>
     profileById.set(p.id, p)
   );
 
@@ -193,6 +195,8 @@ export async function fetchCallHistory(limit = 50): Promise<CallHistoryItem[]> {
       otherUserId,
       otherUserName: otherProfile?.full_name ?? "Unknown",
       otherUserAvatar: otherProfile?.avatar_url ?? null,
+      otherUserVerified: otherProfile?.is_verified === true,
+      otherUserBusinessVerified: otherProfile?.is_business_verified === true,
       isOutgoing,
     };
   });

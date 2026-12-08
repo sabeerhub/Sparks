@@ -3,6 +3,7 @@
 import { useEffect, useRef } from "react";
 import { Phone, PhoneOff, Mic, MicOff, Video, VideoOff, Volume2, VolumeX, SwitchCamera } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
+import VerifiedBadge from "@/components/VerifiedBadge";
 import type { CallPhase } from "@/hooks/useCall";
 import type { CallType } from "@/services/call-service";
 
@@ -11,6 +12,8 @@ interface CallScreenProps {
   callType: CallType;
   otherUserName: string;
   otherUserAvatar: string | null;
+  otherUserVerified: boolean;
+  otherUserBusinessVerified: boolean;
   localStream: MediaStream | null;
   remoteStream: MediaStream | null;
   muted: boolean;
@@ -61,6 +64,8 @@ export function CallScreen({
   callType,
   otherUserName,
   otherUserAvatar,
+  otherUserVerified,
+  otherUserBusinessVerified,
   localStream,
   remoteStream,
   muted,
@@ -145,11 +150,25 @@ export function CallScreen({
             <Avatar name={otherUserName} src={otherUserAvatar} size={128} />
           </div>
         )}
+        {/* The peer's name with their verified tick — the badge the
+            profile header, Settings, chats list and search already show.
+            Same display rule everywhere: business → gold, else verified
+            → blue, else nothing. The name here is 30px, so the badge is
+            20 (the component default; profile uses 18 next to a 21px
+            name, lists use 14). Only the PEER's badge: the local
+            preview below is labelled "You" and never gets one. */}
         <h1
-          className="text-white font-semibold text-center tracking-tight"
+          className="text-white font-semibold text-center tracking-tight flex items-center justify-center gap-2"
           style={{ fontSize: 30, lineHeight: 1.2 }}
         >
-          {otherUserName}
+          <span>{otherUserName}</span>
+          {(otherUserVerified || otherUserBusinessVerified) && (
+            <VerifiedBadge
+              size={20}
+              variant={otherUserBusinessVerified ? "gold" : "blue"}
+              className="flex-shrink-0"
+            />
+          )}
         </h1>
         <p className="text-white/75 text-body mt-2 text-center flex items-center justify-center gap-2">
           {reconnecting && (

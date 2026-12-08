@@ -409,14 +409,14 @@ export default function PublicProfilePage() {
                   {canCall && (
                     <>
                       <button
-                        onClick={() => placeCall(userId, nickname || profile.full_name, profile.avatar_url, "voice")}
+                        onClick={() => placeCall(userId, nickname || profile.full_name, profile.avatar_url, "voice", { isVerified: profile.is_verified, isBusinessVerified: profile.is_business_verified })}
                         className="glass pressable w-12 h-12 flex items-center justify-center rounded-full flex-shrink-0"
                         aria-label="Voice call"
                       >
                         <Phone size={20} color="var(--color-blue)" strokeWidth={1.8} />
                       </button>
                       <button
-                        onClick={() => placeCall(userId, nickname || profile.full_name, profile.avatar_url, "video")}
+                        onClick={() => placeCall(userId, nickname || profile.full_name, profile.avatar_url, "video", { isVerified: profile.is_verified, isBusinessVerified: profile.is_business_verified })}
                         className="glass pressable w-12 h-12 flex items-center justify-center rounded-full flex-shrink-0"
                         aria-label="Video call"
                       >

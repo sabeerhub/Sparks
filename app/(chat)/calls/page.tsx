@@ -178,7 +178,7 @@ export default function CallsPage() {
                                 No dead buttons: the trailing icon is part of the
                                 same real action, not a second control. */}
                             <button
-                              onClick={() => placeCall(item.otherUserId, item.otherUserName, item.otherUserAvatar, item.call_type)}
+                              onClick={() => placeCall(item.otherUserId, item.otherUserName, item.otherUserAvatar, item.call_type, { isVerified: item.otherUserVerified, isBusinessVerified: item.otherUserBusinessVerified })}
                               aria-label={`Call ${item.otherUserName} back`}
                               className="glass-row w-full flex items-center gap-3 px-4 py-4 text-left active:scale-[0.99] transition-all duration-200"
                             >
