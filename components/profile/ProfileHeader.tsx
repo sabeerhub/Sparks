@@ -5,9 +5,10 @@
  * Simple, like the owner's TikTok sample: display name (bold) with
  * the verified tick immediately next to it, @username under the
  * name, big avatar on the RIGHT (blue + badge on the owner's own
- * avatar — tap it to change the photo). Below: the stats,
- * TikTok-style — number on top, label below (Connections /
- * Days / Sparks), the bio in the NORMAL system font (the owner
+ * avatar — tap it to change the photo). In the same left column,
+ * tight under the username and beside the avatar, the stats,
+ * TikTok-style — number on top, label below (Sparkers /
+ * Spark Count / Days), the bio in the NORMAL system font (the owner
  * font on it), and a tappable link row when the profile has a
  * website (set in Edit Profile — the link comes ONLY from that
  * field, never auto-extracted out of the bio). No stats that don't
@@ -17,7 +18,7 @@
  *
  * TYPE SCALE — calm and standard, one size per job: name 22/700,
  * tick 18 (0.82x the name, inline, vertically centred — the global
- * standard), username 15, stat number 17/700, stat label 13, bio
+ * standard), username 15, stat number 20/700, stat label 14, bio
  * 15 system font, link 15. No 12px micro-text, no oversized
  * headings. Vertical spacing is tight on purpose — the page reads
  * as one profile, not blocks floating in white space.
@@ -141,6 +142,53 @@ export function ProfileHeader({
           <p className="mt-0.5 truncate" style={{ color: "var(--color-gray-1)", fontSize: 15, lineHeight: "20px" }}>
             @{username}
           </p>
+
+          {/* Stats — in the left column, beside the avatar, like
+              TikTok. Never below the whole avatar row: that left
+              a ~85px empty band under @username. The gap from
+              @username to the stats is 31px — MEASURED from the
+              TikTok sample, not guessed: in the 720px sample the
+              username ends at y=375 and the stats numbers start
+              at y=479 (gap 103px); TikTok's name font there is
+              ~73px (52px cap height / 0.716), so 103/73 = 1.42x
+              the name size; 1.42 x Sparks' 22px name = 31px.
+              Number 20 bold on top, label 14 grey below, one
+              exact 2px gap between number and label in every
+              group, and one even 20px gap between the three
+              groups. Order is Sparkers, Spark Count, Days — left
+              to right. Row is compact and left-aligned
+              (justify-start) — each group only as wide as its own
+              content. Labels never wrap. Spark Count is null when
+              the viewer may not see it: the row just shows the
+              other two. */}
+          <div className="flex items-start gap-5 justify-start" style={{ marginTop: 31 }}>
+            <div className="flex flex-col gap-[2px]">
+              <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 20, lineHeight: "26px" }}>
+                {formatStatCount(stats.connections)}
+              </span>
+              <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 14, lineHeight: "20px" }}>
+                Sparkers
+              </span>
+            </div>
+            {stats.sparks !== null && (
+              <div className="flex flex-col gap-[2px]">
+                <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 20, lineHeight: "26px" }}>
+                  {formatStatCount(stats.sparks)}
+                </span>
+                <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 14, lineHeight: "20px" }}>
+                  Spark Count
+                </span>
+              </div>
+            )}
+            <div className="flex flex-col gap-[2px]">
+              <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 20, lineHeight: "26px" }}>
+                {formatStatCount(stats.days)}
+              </span>
+              <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 14, lineHeight: "20px" }}>
+                Days
+              </span>
+            </div>
+          </div>
         </div>
 
         {/* Avatar — 96px, plain ring (solid blue for Premium,
@@ -170,51 +218,18 @@ export function ProfileHeader({
         </div>
       </div>
 
-      {/* Stats — TikTok's proportions, Apple-clean: number 20 bold
-          on top, label 14 grey below, one exact 2px gap between
-          number and label in every group, and one even 20px gap
-          between the three groups. Row is compact and left-aligned
-          (justify-start) — each group only as wide as its own
-          content, never stretched across the width. Labels never
-          wrap. The third stat is "Spark Count" (the count of your
-          Sparks points). Sparks is null when the viewer may not
-          see it: the row just shows the other two. */}
-      <div className="flex items-start gap-5 justify-start mt-3">
-        <div className="flex flex-col gap-[2px]">
-          <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 20, lineHeight: "26px" }}>
-            {formatStatCount(stats.connections)}
-          </span>
-          <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 14, lineHeight: "20px" }}>
-            Connections
-          </span>
-        </div>
-        <div className="flex flex-col gap-[2px]">
-          <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 20, lineHeight: "26px" }}>
-            {formatStatCount(stats.days)}
-          </span>
-          <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 14, lineHeight: "20px" }}>
-            Days
-          </span>
-        </div>
-        {stats.sparks !== null && (
-          <div className="flex flex-col gap-[2px]">
-            <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 20, lineHeight: "26px" }}>
-              {formatStatCount(stats.sparks)}
-            </span>
-            <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 14, lineHeight: "20px" }}>
-              Spark Count
-            </span>
-          </div>
-        )}
-      </div>
-
       {/* Bio — the normal system font, same as the rest of the page.
           The user decides the bio text; the app never forces a fancy
-          font on it. */}
+          font on it. Gap from the stats is 8px — MEASURED from the
+          TikTok sample: stats labels main body ends ~y=531, bio
+          main body starts ~y=557 (gap 25px); 25/73 = 0.34x the
+          name size; 0.34 x 22px = 8px. (Band-edge extremes would
+          give 3px, but that measures one descender tip to one
+          script ascender tip — 3px would make the system-font bio
+          collide with the labels.) */}
       {bioText && (
         <p
-          className="mt-3"
-          style={{ color: "var(--color-black)", fontSize: 15, lineHeight: "22px" }}
+          style={{ color: "var(--color-black)", fontSize: 15, lineHeight: "22px", marginTop: 8 }}
         >
           {bioText}
         </p>
