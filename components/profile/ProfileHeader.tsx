@@ -170,36 +170,39 @@ export function ProfileHeader({
         </div>
       </div>
 
-      {/* Stats — TikTok-style stack, Apple-clean: number 17 bold
-          on top, label 13 grey below, with one exact 2px gap
-          between number and label in every group, and the even
-          16px gap between the three groups. Labels never wrap.
-          Sparks is null when the viewer may not see it: the row
-          just shows the other two. */}
-      <div className="flex items-start gap-4 mt-3">
+      {/* Stats — TikTok's proportions, Apple-clean: number 20 bold
+          on top, label 14 grey below, one exact 2px gap between
+          number and label in every group, and one even 20px gap
+          between the three groups. Row is compact and left-aligned
+          (justify-start) — each group only as wide as its own
+          content, never stretched across the width. Labels never
+          wrap. The third stat is "Spark Count" (the count of your
+          Sparks points). Sparks is null when the viewer may not
+          see it: the row just shows the other two. */}
+      <div className="flex items-start gap-5 justify-start mt-3">
         <div className="flex flex-col gap-[2px]">
-          <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 17, lineHeight: "22px" }}>
+          <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 20, lineHeight: "26px" }}>
             {formatStatCount(stats.connections)}
           </span>
-          <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 13, lineHeight: "18px" }}>
+          <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 14, lineHeight: "20px" }}>
             Connections
           </span>
         </div>
         <div className="flex flex-col gap-[2px]">
-          <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 17, lineHeight: "22px" }}>
+          <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 20, lineHeight: "26px" }}>
             {formatStatCount(stats.days)}
           </span>
-          <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 13, lineHeight: "18px" }}>
+          <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 14, lineHeight: "20px" }}>
             Days
           </span>
         </div>
         {stats.sparks !== null && (
           <div className="flex flex-col gap-[2px]">
-            <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 17, lineHeight: "22px" }}>
+            <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 20, lineHeight: "26px" }}>
               {formatStatCount(stats.sparks)}
             </span>
-            <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 13, lineHeight: "18px" }}>
-              Sparks
+            <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 14, lineHeight: "20px" }}>
+              Spark Count
             </span>
           </div>
         )}
