@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import {
   MessageCircle,
   UserPlus,
+  UserCheck,
   BadgeCheck,
   AtSign,
   ShieldCheck,
@@ -27,7 +28,6 @@ import {
   markNotificationRead,
   markAllNotificationsRead,
   deleteNotification,
-  clearAllNotifications,
 } from "@/services/notification-service";
 import { createClient } from "@/lib/supabase";
 import { formatLastSeen } from "@/utils/helpers";
@@ -50,17 +50,24 @@ function RowSkeleton() {
 }
 
 /**
- * One neutral treatment for every notification type: a grey circle with
- * a single ink line icon. The old page gave each type its own coloured
- * tint (blue, green, orange) — a rainbow that made the list look busy.
- * The icon differs; the colour never does.
+ * Instagram-style: one neutral treatment, but a DIFFERENT shape per
+ * type, so each kind of activity is recognisable at a glance. Single
+ * colour only (ink on grey) — the shape differs, the colour never
+ * does. New Spark Request is a person-with-plus, an accepted request
+ * is a person-with-check, a mention is an @, verification is a seal,
+ * a warning is a warning mark, reports and appeals keep their own
+ * marks (flag, scales).
+ *
+ * "message" stays as a defensive fallback only: the Activity rules
+ * filter message rows out before they reach this list (new messages
+ * live in Chats, missed calls live in Calls).
  */
 function NotificationIcon({ type }: { type: AppNotification["type"] }) {
   const icon = (() => {
     switch (type) {
       case "message": return <MessageCircle size={19} strokeWidth={1.8} />;
       case "spark_request": return <UserPlus size={19} strokeWidth={1.8} />;
-      case "spark_accepted": return <BadgeCheck size={19} strokeWidth={1.8} />;
+      case "spark_accepted": return <UserCheck size={19} strokeWidth={1.8} />;
       case "mention": return <AtSign size={19} strokeWidth={1.8} />;
       case "verification": return <ShieldCheck size={19} strokeWidth={1.8} />;
       case "warning": return <AlertTriangle size={19} strokeWidth={1.8} />;
@@ -215,9 +222,10 @@ export default function ActivityPage() {
   const handleOpenNotification = async (n: AppNotification) => {
     await markNotificationRead(n.id).catch(() => {});
     setNotifications((prev) => prev.map((x) => (x.id === n.id ? { ...x, is_read: true } : x)));
-    if (n.type === "message" && n.related_chat_id) {
-      router.push(`/chats/${n.related_chat_id}`);
-    } else if ((n.type === "spark_request" || n.type === "spark_accepted") && n.related_user_id) {
+    // Message rows never reach this list (Activity rules filter them
+    // out — new messages live in Chats, missed calls live in Calls),
+    // so only request rows navigate: to the other person's profile.
+    if ((n.type === "spark_request" || n.type === "spark_accepted") && n.related_user_id) {
       router.push(`/profile/${n.related_user_id}`);
     }
   };
@@ -232,11 +240,10 @@ export default function ActivityPage() {
     await markAllNotificationsRead().catch(() => {});
   };
 
-  const handleClearAll = async () => {
-    if (!window.confirm("Clear all notifications? This can't be undone.")) return;
-    setNotifications([]);
-    await clearAllNotifications().catch(() => {});
-  };
+  // No "Clear all" here, on purpose: Instagram has none on Activity
+  // either. Items age out instead — read items older than 30 days
+  // fade away (see the Activity rules in notification-service).
+  // Single rows can still be deleted one by one.
 
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
@@ -255,9 +262,6 @@ export default function ActivityPage() {
                       Mark all read
                     </button>
                   )}
-                  <button onClick={handleClearAll} className="pressable text-body font-medium" style={{ color: "var(--color-gray-1)" }}>
-                    Clear all
-                  </button>
                 </div>
               )}
             </div>
@@ -296,11 +300,11 @@ export default function ActivityPage() {
 
             {!loading && tab === "notifications" && (
               notifications.length === 0
-                // v1.9.0 — honest about what creates a notification:
-                // missed calls and new messages (server triggers). Spark
-                // requests do not create one yet, so the old copy
-                // ("Spark requests will appear here") over-promised.
-                ? <PlainEmptyState title="No notifications yet" subtitle="Missed calls and new messages will show up here." />
+                // Instagram-style Activity: what others did to you —
+                // requests, mentions, verification and safety updates.
+                // New messages live in Chats and missed calls live in
+                // Calls, so neither shows up here.
+                ? <PlainEmptyState title="No notifications yet" subtitle="Requests, mentions and updates from others will show up here." />
                 : (
                   <div className="divide-y divide-[var(--hairline)]">
                     {notifications.map((n) => (
