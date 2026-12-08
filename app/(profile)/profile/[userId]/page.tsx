@@ -1,28 +1,28 @@
 /**
  * app/(profile)/profile/[userId]/page.tsx
- * v1.8.2 — two refinements on the friend profile, the user's pick
- * after seeing v1.8.1:
- * - Top-right Share button is now a 3-dot menu (bottom sheet on
- *   mobile, centred menu on desktop): Share profile (the same share
- *   flow), About account (switches to the About tab), Block user in
- *   red (the SAME two-tap block flow as the Block row below — first
- *   tap arms, second confirms; "Unblock user" while blocked). The
- *   bottom Block row stays as the visible safety action.
- * - Shared media grid is now the standard: square 1:1 tiles, uniform
- *   2px gaps, clean edges — and tapping a photo opens it full-screen
- *   in the WhatsApp-standard image viewer (sender + time + n of m,
- *   Download + Share, pinch/double-tap zoom, Esc/arrows). The old
- *   3:4 portrait tiles were plain images with no tap action.
+ * Another user's profile — Apple Contacts / Settings style.
+ *
+ * Top: avatar, name + tick, @username, bio, then the actions
+ * (Spark request / Message, voice, video, share). Below: Shared
+ * Media (real photos from your chats with them, plain 3-column
+ * grid, tap opens the full image viewer), About (username / joined /
+ * location / connections), then Block. No stats row, no "Days
+ * Active", no Media/About tabs, no glass, no glow, no gradient.
+ *
+ * The 3-dot menu holds Share profile, About account, Report user
+ * and Block user. Block is always two taps, so it can never happen
+ * by accident. The bottom Block row runs the same two-tap flow.
  */
 "use client";
 
-import { useEffect, useState, useCallback } from "react";
+import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ChevronLeft, Share2, Pencil, Phone, Video, LayoutGrid, User, Image as ImageIcon, Ban, X, MoreHorizontal, Info, Flag } from "lucide-react";
+import { ChevronLeft, Share2, Pencil, Phone, Video, Ban, X, MoreHorizontal, Info, Flag } from "lucide-react";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { ShareProfileSheet } from "@/components/profile/ShareProfileSheet";
 import { ReportSheet } from "@/components/report/ReportSheet";
-import { TikTokProfileHeader } from "@/components/profile/TikTokProfileHeader";
+import { ProfileHeader } from "@/components/profile/ProfileHeader";
+import { SectionLabel, GroupedList, ListRow } from "@/components/profile/ProfileSections";
 import { SparkRequestButton } from "@/components/spark/SparkRequestButton";
 import { ImageViewer, type ViewerImage } from "@/components/chat/ImageViewer";
 import { createClient } from "@/lib/supabase";
@@ -41,55 +41,6 @@ function formatJoinDate(createdAt: string | undefined): string {
   return new Date(createdAt).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 }
 
-function daysActive(createdAt: string | undefined): number {
-  if (!createdAt) return 0;
-  const created = new Date(createdAt).getTime();
-  return Math.max(1, Math.floor((Date.now() - created) / (1000 * 60 * 60 * 24)));
-}
-
-function TabButton({
-  active, onClick, icon, label,
-}: {
-  active: boolean; onClick: () => void; icon: React.ReactNode; label: string;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      className="pressable flex-1 flex items-center justify-center gap-1.5 py-3 relative"
-      aria-selected={active}
-      role="tab"
-    >
-      <span style={{ color: active ? "var(--color-black)" : "var(--color-gray-1)" }}>{icon}</span>
-      <span
-        className="text-caption font-semibold"
-        style={{ color: active ? "var(--color-black)" : "var(--color-gray-1)" }}
-      >
-        {label}
-      </span>
-      {active && (
-        <span
-          className="absolute bottom-0 left-1/2 -translate-x-1/2 h-[2.5px] w-12 rounded-full"
-          style={{ background: "#007AFF" }}
-        />
-      )}
-    </button>
-  );
-}
-
-function AboutRow({ label, value }: { label: string; value: string }) {
-  return (
-    <div className="flex items-center justify-between gap-3 px-4 py-3.5">
-      <span className="text-body flex-shrink-0" style={{ color: "#6E6E73" }}>{label}</span>
-      <span className="text-body font-medium text-right truncate" style={{ color: "var(--color-black)" }}>{value}</span>
-    </div>
-  );
-}
-
-/** Inset hairline between grouped-list rows — the iOS separator. */
-function Hairline() {
-  return <div className="ml-4" style={{ height: 1, background: "var(--hairline)" }} />;
-}
-
 export default function PublicProfilePage() {
   const { userId } = useParams<{ userId: string }>();
   const router = useRouter();
@@ -101,7 +52,6 @@ export default function PublicProfilePage() {
   const [shareOpen, setShareOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [canCall, setCanCall] = useState(false);
-  const [tab, setTab] = useState<"media" | "about">("media");
   // Shared media, with sender + time + file name attached — the grid
   // needs them to open a photo in the full image viewer.
   const [mediaItems, setMediaItems] = useState<{ id: string; mediaPath: string; url: string; senderId: string; createdAt: string; fileName: string }[]>([]);
@@ -116,6 +66,9 @@ export default function PublicProfilePage() {
   const [nickDraft, setNickDraft] = useState("");
   const [nickSaving, setNickSaving] = useState(false);
   const { placeCall } = useCallActions();
+  // The About section sits below the media grid now (no tabs) —
+  // the menu's "About account" row scrolls to it.
+  const aboutRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
     const { data: { user } } = await supabase.auth.getUser();
@@ -239,7 +192,7 @@ export default function PublicProfilePage() {
 
   if (loading || !profile) {
     return (
-      <div className="app-surface h-full w-full flex flex-col">
+      <div className="h-full w-full flex flex-col" style={{ background: "var(--color-gray-2)" }}>
         <StatusBar />
         <div className="flex-1 flex items-center justify-center">
           <div className="w-6 h-6 rounded-full border-2 animate-spin" style={{ borderColor: "var(--color-gray-3)", borderTopColor: "var(--color-blue)" }} />
@@ -248,58 +201,54 @@ export default function PublicProfilePage() {
     );
   }
 
-  // v1.9.0 — the 3-dot menu rows, shared by the phone bottom sheet
-  // and the desktop popover anchored to the button.
+  // The 3-dot menu rows, shared by the phone bottom sheet and the
+  // desktop popover anchored to the button. Plain icons, no tiles:
+  // blue for neutral actions, red only for Report / Block.
   const menuBody = (
     <>
-      <div className="rounded-2xl overflow-hidden" style={{ background: "var(--color-row-overlay)" }}>
+      <div
+        className="rounded-2xl overflow-hidden"
+        style={{ background: "var(--color-gray-2)", border: "1px solid var(--hairline)" }}
+      >
         <button
           type="button"
           onClick={() => { setMenuOpen(false); setShareOpen(true); }}
           className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left"
         >
-          <span className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: "rgba(0,122,255,0.12)" }}>
-            <Share2 size={16} color="var(--color-blue)" strokeWidth={1.8} />
-          </span>
+          <Share2 size={19} color="var(--color-blue)" strokeWidth={1.8} />
           <span className="text-body" style={{ color: "var(--color-black)" }}>Share profile</span>
         </button>
-        <div className="ml-[60px]" style={{ height: 1, background: "var(--hairline)" }} />
+        <div className="ml-4" style={{ height: 1, background: "var(--hairline)" }} />
         <button
           type="button"
-          onClick={() => { setMenuOpen(false); setTab("about"); }}
+          onClick={() => { setMenuOpen(false); aboutRef.current?.scrollIntoView({ behavior: "smooth" }); }}
           className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left"
         >
-          <span className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: "var(--color-gray-3)" }}>
-            <Info size={16} color="var(--color-gray-1)" strokeWidth={1.8} />
-          </span>
+          <Info size={19} color="var(--color-blue)" strokeWidth={1.8} />
           <span className="text-body" style={{ color: "var(--color-black)" }}>About account</span>
         </button>
         {!isSelf && (
           <>
-            <div className="ml-[60px]" style={{ height: 1, background: "var(--hairline)" }} />
+            <div className="ml-4" style={{ height: 1, background: "var(--hairline)" }} />
             <button
               type="button"
               onClick={() => { setMenuOpen(false); setReportOpen(true); }}
               className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left"
             >
-              <span className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: "rgba(255,59,48,0.12)" }}>
-                <Flag size={16} color="#FF3B30" strokeWidth={1.8} />
-              </span>
-              <span className="text-body font-medium" style={{ color: "#FF3B30" }}>
+              <Flag size={19} color="var(--color-red)" strokeWidth={1.8} />
+              <span className="text-body font-medium" style={{ color: "var(--color-red)" }}>
                 Report user
               </span>
             </button>
-            <div className="ml-[60px]" style={{ height: 1, background: "var(--hairline)" }} />
+            <div className="ml-4" style={{ height: 1, background: "var(--hairline)" }} />
             <button
               type="button"
               onClick={handleMenuBlock}
               disabled={blockBusy}
               className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left disabled:opacity-50"
             >
-              <span className="w-8 h-8 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: "rgba(255,59,48,0.12)" }}>
-                <Ban size={16} color="#FF3B30" strokeWidth={1.8} />
-              </span>
-              <span className="text-body font-medium" style={{ color: blocked ? "var(--color-blue)" : "#FF3B30" }}>
+              <Ban size={19} color="var(--color-red)" strokeWidth={1.8} />
+              <span className="text-body font-medium" style={{ color: blocked ? "var(--color-blue)" : "var(--color-red)" }}>
                 {blocked ? "Unblock user" : blockArmed ? "Confirm block" : "Block user"}
               </span>
             </button>
@@ -311,7 +260,7 @@ export default function PublicProfilePage() {
         type="button"
         onClick={() => { setMenuOpen(false); setBlockArmed(false); }}
         className="pressable w-full mt-2 py-3.5 rounded-2xl text-body font-semibold"
-        style={{ background: "var(--color-row-overlay)", color: "var(--color-blue)" }}
+        style={{ background: "var(--color-gray-2)", color: "var(--color-blue)" }}
       >
         Cancel
       </button>
@@ -319,16 +268,15 @@ export default function PublicProfilePage() {
   );
 
   return (
-    <div className="app-surface h-full w-full flex flex-col overflow-hidden">
+    <div className="h-full w-full flex flex-col overflow-hidden" style={{ background: "var(--color-gray-2)" }}>
       <StatusBar />
 
-      {/* Top bar — TikTok style: back left, @username centred, 3-dot
-          menu right. The menu holds Share profile, About account and
-          Block user — every row does something real. */}
+      {/* Top bar — plain back chevron, @username centred, 3-dot menu.
+          No glass. */}
       <div className="flex items-center justify-between px-4 pt-3 flex-shrink-0">
         <button
           onClick={() => router.back()}
-          className="glass pressable w-11 h-11 rounded-full flex items-center justify-center"
+          className="pressable w-11 h-11 rounded-full flex items-center justify-center"
           aria-label="Back"
         >
           <ChevronLeft size={22} color="var(--color-blue)" strokeWidth={2} />
@@ -339,19 +287,24 @@ export default function PublicProfilePage() {
         <div className="relative">
           <button
             onClick={() => setMenuOpen(true)}
-            className="glass pressable w-11 h-11 rounded-full flex items-center justify-center"
+            className="pressable w-11 h-11 rounded-full flex items-center justify-center"
             aria-label="More options"
             aria-haspopup="menu"
           >
             <MoreHorizontal size={20} color="var(--color-blue)" strokeWidth={2} />
           </button>
-          {/* v1.9.0 — desktop: the menu is a popover anchored to this
-              button, not a sheet floating in the middle of the screen.
+          {/* Desktop: the menu is a popover anchored to this button,
+              not a sheet floating in the middle of the screen.
               Phone still gets the bottom sheet below. */}
           {menuOpen && (
             <>
               <div className="hidden md:block fixed inset-0 z-40" onClick={() => { setMenuOpen(false); setBlockArmed(false); }} />
-              <div className="hidden md:block absolute right-0 top-full mt-2 z-50 w-[320px] glass-strong rounded-[28px] px-2 pt-3 pb-3 shadow-2xl" role="menu" aria-label="Profile options">
+              <div
+                className="hidden md:block absolute right-0 top-full mt-2 z-50 w-[320px] rounded-[20px] px-2 pt-3 pb-3"
+                role="menu"
+                aria-label="Profile options"
+                style={{ background: "var(--color-surface)", border: "1px solid var(--hairline)", boxShadow: "0 12px 32px rgba(0,0,0,0.14)" }}
+              >
                 {menuBody}
               </div>
             </>
@@ -360,8 +313,8 @@ export default function PublicProfilePage() {
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        <div className="w-full max-w-[640px] md:max-w-[720px] mx-auto pb-8">
-          <TikTokProfileHeader
+        <div className="w-full max-w-[640px] md:max-w-[720px] mx-auto px-4 pb-8">
+          <ProfileHeader
             name={nickname || profile.full_name}
             username={profile.username}
             verified={profile.is_verified}
@@ -370,21 +323,13 @@ export default function PublicProfilePage() {
             avatarUrl={profile.avatar_url}
             online={profile.is_online}
             bio={profile.bio}
-            location={profile.location}
-            joinedLabel={formatJoinDate(profile.created_at)}
-            // v1.9.0 — "Total Sparks" removed: spark_count has no
-            // definition anywhere in the code or the database, so the
-            // number could not be explained honestly.
-            stats={[
-              { value: sparkConnections.toLocaleString(), label: "Connections" },
-              { value: String(daysActive(profile.created_at)), label: "Days Active" },
-            ]}
             nameExtra={
               !isSelf ? (
                 <button
                   onClick={openNicknameSheet}
                   aria-label="Edit nickname"
-                  className="glass pressable w-7 h-7 rounded-full flex items-center justify-center ml-0.5"
+                  className="pressable w-7 h-7 rounded-full flex items-center justify-center ml-0.5"
+                  style={{ background: "var(--color-gray-3)" }}
                 >
                   <Pencil size={13} color="var(--color-gray-1)" strokeWidth={1.8} />
                 </button>
@@ -397,8 +342,9 @@ export default function PublicProfilePage() {
                 </p>
               ) : (
                 /* One 48px action height, one row, nothing squeezed:
-                   Message flexes, voice / video / Share are 48px icon
-                   circles. The header already pads px-4, so this row
+                   Message flexes, voice / video / Share are 48px
+                   circles. Surface circles with a hairline border —
+                   no glass. The header already pads px-4, so this row
                    adds none — everything aligns to the same 16px edge. */
                 <div className="flex items-center gap-2">
                   {currentUserId && !isSelf && (
@@ -410,14 +356,16 @@ export default function PublicProfilePage() {
                     <>
                       <button
                         onClick={() => placeCall(userId, nickname || profile.full_name, profile.avatar_url, "voice", { isVerified: profile.is_verified, isBusinessVerified: profile.is_business_verified })}
-                        className="glass pressable w-12 h-12 flex items-center justify-center rounded-full flex-shrink-0"
+                        className="pressable w-12 h-12 flex items-center justify-center rounded-full flex-shrink-0"
+                        style={{ background: "var(--color-surface)", border: "1px solid var(--hairline)" }}
                         aria-label="Voice call"
                       >
                         <Phone size={20} color="var(--color-blue)" strokeWidth={1.8} />
                       </button>
                       <button
                         onClick={() => placeCall(userId, nickname || profile.full_name, profile.avatar_url, "video", { isVerified: profile.is_verified, isBusinessVerified: profile.is_business_verified })}
-                        className="glass pressable w-12 h-12 flex items-center justify-center rounded-full flex-shrink-0"
+                        className="pressable w-12 h-12 flex items-center justify-center rounded-full flex-shrink-0"
+                        style={{ background: "var(--color-surface)", border: "1px solid var(--hairline)" }}
                         aria-label="Video call"
                       >
                         <Video size={20} color="var(--color-blue)" strokeWidth={1.8} />
@@ -426,7 +374,8 @@ export default function PublicProfilePage() {
                   )}
                   <button
                     onClick={() => setShareOpen(true)}
-                    className="glass pressable w-12 h-12 flex items-center justify-center rounded-full flex-shrink-0"
+                    className="pressable w-12 h-12 flex items-center justify-center rounded-full flex-shrink-0"
+                    style={{ background: "var(--color-surface)", border: "1px solid var(--hairline)" }}
                     aria-label="Share profile"
                   >
                     <Share2 size={19} color="var(--color-blue)" strokeWidth={1.8} />
@@ -436,149 +385,112 @@ export default function PublicProfilePage() {
             }
           />
           {nickname && (
-            <p className="text-center text-caption mt-2" style={{ color: "#6E6E73" }}>
+            <p className="text-center text-caption mt-2" style={{ color: "var(--color-gray-1)" }}>
               Real name: {profile.full_name} (nickname only you can see)
             </p>
           )}
 
-          {/* Tab bar — same as your own profile: Media / About. */}
-          <div
-            className="flex mt-8 sticky top-0 z-10"
-            style={{ background: "color-mix(in srgb, var(--color-gray-2) 85%, transparent)", backdropFilter: "blur(24px) saturate(180%)" }}
-          >
-            <TabButton
-              active={tab === "media"}
-              onClick={() => setTab("media")}
-              icon={<LayoutGrid size={19} strokeWidth={1.8} />}
-              label="Media"
-            />
-            <TabButton
-              active={tab === "about"}
-              onClick={() => setTab("about")}
-              icon={<User size={19} strokeWidth={1.8} />}
-              label="About"
-            />
+          {/* Shared media — real photos from your chats with them:
+              square 1:1 tiles, uniform 2px gaps, flush to the section
+              edges. Tapping a photo opens it full-screen in the image
+              viewer (sender + time, n of m, Download + Share,
+              pinch / double-tap zoom). No tabs. */}
+          <div className="flex items-end justify-between px-1 pt-6 pb-2">
+            <span
+              className="text-caption font-semibold uppercase tracking-wide"
+              style={{ color: "var(--color-gray-1)" }}
+            >
+              Shared Media
+            </span>
+            {mediaItems.length > 0 && (
+              <span
+                className="text-caption font-medium"
+                style={{ color: "var(--color-gray-1)" }}
+              >
+                {mediaItems.length} {mediaItems.length === 1 ? "photo" : "photos"} shared
+              </span>
+            )}
           </div>
-
-          {tab === "media" ? (
-            /* Shared media — the standard grid (WhatsApp / Instagram):
-               square 1:1 tiles, uniform 2px gaps, clean square edges,
-               flush to the screen edges. Tapping a photo opens it
-               full-screen in the image viewer (sender + time, n of m,
-               Download + Share, pinch / double-tap zoom). */
-            <div>
-              {mediaLoading ? (
-                <div className="grid grid-cols-3 gap-[2px]">
-                  {[1, 2, 3, 4, 5, 6].map((i) => (
-                    <div key={i} className="aspect-square animate-pulse" style={{ background: "var(--color-gray-3)" }} />
-                  ))}
-                </div>
-              ) : mediaItems.length > 0 ? (
-                <>
-                  <div className="px-3 py-2">
-                    <span className="text-caption font-semibold uppercase tracking-wide" style={{ color: "#6E6E73" }}>
-                      {mediaItems.length} {mediaItems.length === 1 ? "photo" : "photos"} shared
-                    </span>
-                  </div>
-                  <div className="grid grid-cols-3 gap-[2px]">
-                    {mediaItems.map((item, i) => (
-                      <button
-                        key={item.id}
-                        type="button"
-                        onClick={() => setViewerIndex(i)}
-                        aria-label={`Open shared photo ${i + 1} of ${mediaItems.length}`}
-                        className="pressable relative aspect-square overflow-hidden"
-                        style={{ background: "var(--color-gray-3)" }}
-                      >
-                        {/* eslint-disable-next-line @next/next/no-img-element */}
-                        <img
-                          src={item.url}
-                          alt=""
-                          loading="lazy"
-                          className="absolute inset-0 w-full h-full object-cover"
-                          onError={() => setMediaItems((prev) => prev.filter((t) => t.id !== item.id))}
-                        />
-                      </button>
-                    ))}
-                  </div>
-                </>
-              ) : (
-                <div className="flex flex-col items-center py-12 px-4 text-center">
-                  <div className="glass w-14 h-14 rounded-full flex items-center justify-center mb-3">
-                    <ImageIcon size={22} color="#C7C7CC" strokeWidth={1.5} />
-                  </div>
-                  <p className="text-body font-medium" style={{ color: "var(--color-black)" }}>No shared media yet</p>
-                  <p className="text-caption mt-1" style={{ color: "#6E6E73" }}>
-                    Photos shared in your chats with {firstName} will appear here.
-                  </p>
-                </div>
-              )}
+          {mediaLoading ? (
+            <div className="grid grid-cols-3 gap-[2px] -mx-4">
+              {[1, 2, 3, 4, 5, 6].map((i) => (
+                <div key={i} className="aspect-square animate-pulse" style={{ background: "var(--color-gray-3)" }} />
+              ))}
+            </div>
+          ) : mediaItems.length > 0 ? (
+            <div className="grid grid-cols-3 gap-[2px] -mx-4">
+              {mediaItems.map((item, i) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => setViewerIndex(i)}
+                  aria-label={`Open shared photo ${i + 1} of ${mediaItems.length}`}
+                  className="pressable relative aspect-square overflow-hidden"
+                  style={{ background: "var(--color-gray-3)" }}
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={item.url}
+                    alt=""
+                    loading="lazy"
+                    className="absolute inset-0 w-full h-full object-cover"
+                    onError={() => setMediaItems((prev) => prev.filter((t) => t.id !== item.id))}
+                  />
+                </button>
+              ))}
             </div>
           ) : (
-            /* About — Apple grouped-list style: plain bio text, then
-               hairline-separated rows. No card around either; the page
-               surface is the background, the hairlines do the work. */
-            <div className="pt-5">
-              <div className="px-4">
-                <span className="text-caption font-semibold uppercase tracking-wide" style={{ color: "#6E6E73" }}>About</span>
-                <p className="text-body mt-2 leading-relaxed" style={{ color: "var(--color-black)" }}>
-                  {profile.bio || "No bio yet."}
-                </p>
-              </div>
-              <div className="mt-6 border-t" style={{ borderColor: "var(--hairline)" }}>
-                <AboutRow label="Username" value={`@${profile.username}`} />
-                <Hairline />
-                <AboutRow label="Joined" value={formatJoinDate(profile.created_at)} />
-                {profile.location && (
-                  <>
-                    <Hairline />
-                    <AboutRow label="Location" value={profile.location} />
-                  </>
-                )}
-                <Hairline />
-                <AboutRow label="Days active" value={String(daysActive(profile.created_at))} />
-              </div>
-              <div className="border-t" style={{ borderColor: "var(--hairline)" }} />
+            <div className="flex flex-col items-center py-10 px-4 text-center">
+              <p className="text-body font-medium" style={{ color: "var(--color-black)" }}>No shared media yet</p>
+              <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>
+                Photos shared in your chats with {firstName} will appear here.
+              </p>
             </div>
           )}
 
+          {/* About — username, joined, location, connections.
+              No "Days Active". */}
+          <div ref={aboutRef}>
+            <SectionLabel>About</SectionLabel>
+            <GroupedList>
+              <ListRow label="Username" value={`@${profile.username}`} />
+              <ListRow label="Joined" value={formatJoinDate(profile.created_at)} />
+              {profile.location && (
+                <ListRow label="Location" value={profile.location} />
+              )}
+              <ListRow label="Connections" value={sparkConnections.toLocaleString()} />
+            </GroupedList>
+          </div>
+
           {/* Block — the one real safety action. Two taps to block, so
-              it can never happen by accident; tap again to unblock.
-              An iOS-style destructive row: hairlines top and bottom,
-              no card. The description wraps in full (explicit
-              whitespace-normal + comfortable line height) — the old
-              card cut it off. The armed label is the short "Confirm":
-              "Tap again to block" was so long it squeezed the row. */}
+              it can never happen by accident; tap again to unblock. */}
           {!isSelf && (
-            <div className="mt-8 border-t border-b" style={{ borderColor: "var(--hairline)" }}>
-              <button
-                onClick={handleBlockToggle}
-                disabled={blockBusy}
-                className="pressable w-full flex items-center gap-3 px-4 py-4 text-left disabled:opacity-50"
-              >
-                <span
-                  className="w-10 h-10 rounded-full flex items-center justify-center flex-shrink-0"
-                  style={{ background: "rgba(255,59,48,0.12)" }}
+            <div className="pt-6">
+              <GroupedList>
+                <button
+                  onClick={handleBlockToggle}
+                  disabled={blockBusy}
+                  className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left disabled:opacity-50"
                 >
-                  <Ban size={19} color="#FF3B30" strokeWidth={1.8} />
-                </span>
-                <span className="flex-1 min-w-0">
-                  <span className="block text-body font-medium whitespace-normal" style={{ color: "var(--color-black)" }}>
-                    {blocked ? `Unblock ${firstName}` : `Block ${firstName}`}
+                  <Ban size={20} color="var(--color-red)" strokeWidth={1.8} />
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-body font-medium whitespace-normal" style={{ color: "var(--color-black)" }}>
+                      {blocked ? `Unblock ${firstName}` : `Block ${firstName}`}
+                    </span>
+                    <span className="block text-caption whitespace-normal break-words" style={{ color: "var(--color-gray-1)", lineHeight: "18px" }}>
+                      {blocked
+                        ? "They can't message or call you right now."
+                        : "They won't be able to message or call you."}
+                    </span>
                   </span>
-                  <span className="block text-caption whitespace-normal break-words" style={{ color: "#6E6E73", lineHeight: "18px" }}>
-                    {blocked
-                      ? "They can't message or call you right now."
-                      : "They won't be able to message or call you."}
+                  <span
+                    className="text-body font-semibold flex-shrink-0 whitespace-nowrap"
+                    style={{ color: blockArmed ? "var(--color-red)" : "var(--color-blue)" }}
+                  >
+                    {blocked ? "Unblock" : blockArmed ? "Confirm" : "Block"}
                   </span>
-                </span>
-                <span
-                  className="text-body font-semibold flex-shrink-0 whitespace-nowrap"
-                  style={{ color: blockArmed ? "#FF3B30" : "var(--color-blue)" }}
-                >
-                  {blocked ? "Unblock" : blockArmed ? "Confirm" : "Block"}
-                </span>
-              </button>
+                </button>
+              </GroupedList>
             </div>
           )}
         </div>
@@ -602,7 +514,8 @@ export default function PublicProfilePage() {
         >
           <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.4)" }} />
           <div
-            className="glass-strong relative w-full max-w-lg rounded-t-3xl px-2 pt-3 pb-6"
+            className="relative w-full max-w-lg rounded-t-3xl px-2 pt-3 pb-6"
+            style={{ background: "var(--color-surface)" }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-1 rounded-full mx-auto mb-3" style={{ background: "var(--color-gray-3)" }} />
@@ -625,7 +538,8 @@ export default function PublicProfilePage() {
         <div className="fixed inset-0 z-50 flex items-end" onClick={() => setNickOpen(false)}>
           <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.4)" }} />
           <div
-            className="glass-strong relative w-full rounded-t-3xl px-4 pt-3 pb-8 max-w-lg mx-auto"
+            className="relative w-full rounded-t-3xl px-4 pt-3 pb-8 max-w-lg mx-auto"
+            style={{ background: "var(--color-surface)" }}
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-10 h-1 rounded-full mx-auto mb-5" style={{ background: "var(--color-gray-3)" }} />
@@ -639,15 +553,15 @@ export default function PublicProfilePage() {
               placeholder={profile.full_name}
               autoFocus
               aria-label="Nickname"
-              className="glass-input w-full rounded-full px-4 py-3 text-body outline-none mb-3"
-              style={{ color: "var(--color-black)" }}
+              className="w-full rounded-full px-4 py-3 text-body outline-none mb-3"
+              style={{ color: "var(--color-black)", background: "var(--color-gray-2)", border: "1px solid var(--hairline)" }}
               maxLength={40}
             />
             <div className="flex gap-2">
               <button
                 onClick={() => setNickOpen(false)}
-                className="glass pressable flex-1 rounded-full py-3 text-body font-semibold"
-                style={{ color: "var(--color-black)" }}
+                className="pressable flex-1 rounded-full py-3 text-body font-semibold"
+                style={{ color: "var(--color-black)", background: "var(--color-gray-2)", border: "1px solid var(--hairline)" }}
               >
                 Cancel
               </button>
@@ -679,7 +593,7 @@ export default function PublicProfilePage() {
               onClick={() => setNickOpen(false)}
               aria-label="Close"
               className="absolute top-3 right-4 w-8 h-8 rounded-full flex items-center justify-center"
-              style={{ background: "var(--color-gray-3)" }}
+              style={{ background: "var(--color-gray-2)", border: "1px solid var(--hairline)" }}
             >
               <X size={16} color="var(--color-gray-1)" strokeWidth={2} />
             </button>

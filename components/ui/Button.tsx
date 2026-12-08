@@ -1,7 +1,11 @@
 /**
  * components/ui/Button.tsx
- * v1.3.0 — pill buttons. Primary keeps its solid Apple blue (with a
- * soft blue shadow); secondary is now glass instead of flat white.
+ * v1.3.0 — pill buttons.
+ *
+ * 2026-12-08 (Profile rebuild) — the blue glow is gone: primary is
+ * flat Apple blue, secondary/danger are flat grey. The glow shadow
+ * and the frosted glass were the most repeated AI tells in the app
+ * (design audit findings 2 and 4). No behaviour changed.
  *
  * v1.8.1 — hardening, after the friend-profile "Message" label burst
  * out of its pill on a 360px phone: padding now comes from ONE place
@@ -54,9 +58,12 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 
     const variants: Record<string, string> = {
       primary: "text-white",
-      secondary: "glass",
+      // Secondary and danger are flat grey, not glass — the glass
+      // look is what reads as generated. The flat fill works on
+      // every screen these buttons sit on.
+      secondary: "",
       text: "bg-transparent",
-      danger: "glass",
+      danger: "",
     };
 
     // The text variant keeps its own small padding; every other
@@ -65,11 +72,14 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
 
     const style =
       variant === "primary"
-        ? { background: "var(--color-blue)", boxShadow: "0 8px 24px rgba(0,122,255,0.3)" }
+        // Flat Apple blue — no coloured glow shadow. The glow was
+        // the single most repeated AI tell in the whole app (audit
+        // finding 4): every primary button carried it.
+        ? { background: "var(--color-blue)" }
         : variant === "secondary"
-        ? { color: "var(--color-black)" }
+        ? { color: "var(--color-black)", background: "var(--color-gray-3)" }
         : variant === "danger"
-        ? { color: "var(--color-red)" }
+        ? { color: "var(--color-red)", background: "var(--color-gray-3)" }
         : { color: "var(--color-blue)" };
 
     return (

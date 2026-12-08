@@ -125,8 +125,8 @@ export function SparkRequestButton({ targetUserId, currentUserId, compact = fals
       ) : isOutgoing ? (
         <button
           disabled
-          className={`glass rounded-full font-medium text-center flex items-center justify-center whitespace-nowrap ${compact ? "h-9 px-4 text-caption" : "h-12 px-4 text-body w-full"}`}
-          style={{ color: "var(--color-gray-1)" }}
+          className={`rounded-full font-medium text-center flex items-center justify-center whitespace-nowrap ${compact ? "h-9 px-4 text-caption" : "h-12 px-4 text-body w-full"}`}
+          style={{ color: "var(--color-gray-1)", background: "var(--color-gray-3)" }}
         >
           Request Sent
         </button>

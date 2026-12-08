@@ -47,12 +47,18 @@ const SPEAKER_VOLUME = 1.0;
 const EARPIECE_VOLUME = 0.35;
 
 /**
- * CallScreen — FaceTime / iOS Phone level, with the app's real liquid
- * glass. The glass only reads as glass because it always sits over
- * something real: the remote video while a video call is live, and a
- * dark blue aurora (see .call-aurora in styles/globals.css) the rest of
- * the time. Glass over a flat solid colour would look like plain
- * paint, so there is no flat backdrop anywhere on this screen.
+ * CallScreen — FaceTime / iOS Phone pattern: flat black, no gradients,
+ * no decoration. The call IS the content, so nothing competes with the
+ * person you are talking to: a big photo, the name with their verified
+ * tick, the status, and the buttons — that is the whole screen.
+ *
+ * The old screen sat on a dark blue aurora (three radial gradients)
+ * with frosted glass bars and coloured glow shadows on every button.
+ * That is the generated look this rebuild removes. The remote video
+ * still fills the screen while a video call is live; the only scrim
+ * is a plain dark layer over the video so white text stays legible.
+ * The screen is always black, like FaceTime — it does not follow the
+ * app's light/dark theme.
  *
  * Every control here is real — mute, camera, speaker, flip camera,
  * end, accept, decline are all wired to hooks/useCall through
@@ -121,7 +127,7 @@ export function CallScreen({
             : "";
 
   return (
-    <div className="call-aurora fixed inset-0 z-[100] flex flex-col">
+    <div className="fixed inset-0 z-[100] flex flex-col" style={{ background: "#000000" }}>
       {isVideo && (
         <video
           ref={remoteVideoRef}
@@ -133,12 +139,12 @@ export function CallScreen({
       )}
       {!isVideo && <audio ref={remoteAudioRef} autoPlay />}
 
-      {/* Soft scrim so white text stays legible over video — lighter when
-          the video is live, deeper over the aurora. */}
-      <div
-        className="absolute inset-0"
-        style={{ background: remoteVideoVisible ? "rgba(0,0,0,0.22)" : "rgba(0,0,0,0.18)" }}
-      />
+      {/* Plain dark scrim over live video only, so white text stays
+          legible. No scrim over the flat black background — black on
+          black needs nothing. */}
+      {remoteVideoVisible && (
+        <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.25)" }} />
+      )}
 
       {/* Header — big photo, large name, status, call-type chip */}
       <div
@@ -146,7 +152,7 @@ export function CallScreen({
         style={{ paddingTop: "max(64px, env(safe-area-inset-top, 0px))" }}
       >
         {(!isVideo || !isActive || !remoteStream) && (
-          <div className={`mb-6 ${isRinging ? "animate-call-ring" : ""}`}>
+          <div className="mb-6">
             <Avatar name={otherUserName} src={otherUserAvatar} size={128} />
           </div>
         )}
@@ -179,9 +185,10 @@ export function CallScreen({
           )}
           {error ?? statusLabel}
         </p>
-        {/* Call-type chip — frosted glass, so it is obvious at a glance
-            whether this is voice or video. */}
-        <span className="glass-dark mt-4 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-white text-caption font-medium">
+        {/* Call-type chip — flat translucent pill, so it is obvious at a
+            glance whether this is voice or video. No glass, no blur,
+            no border, no glow. */}
+        <span className="mt-4 inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-white text-caption font-medium" style={{ background: "rgba(255,255,255,0.16)" }}>
           {isVideo ? <Video size={13} strokeWidth={2} /> : <Phone size={13} strokeWidth={2} />}
           {isVideo ? "Video call" : "Voice call"}
         </span>
@@ -190,11 +197,11 @@ export function CallScreen({
         )}
       </div>
 
-      {/* Local preview — glass frame over the aurora / video */}
+      {/* Local preview — flat dark frame, no glass, no glow. */}
       {isVideo && (
         <div
-          className="glass-dark absolute top-6 right-5 z-20 w-24 h-32 rounded-[20px] overflow-hidden"
-          style={{ top: "max(24px, env(safe-area-inset-top, 0px))" }}
+          className="absolute top-6 right-5 z-20 w-24 h-32 rounded-[20px] overflow-hidden"
+          style={{ top: "max(24px, env(safe-area-inset-top, 0px))", background: "#1C1C1E" }}
         >
           {cameraOff || !localStream ? (
             <div className="w-full h-full flex flex-col items-center justify-center gap-1.5 px-2">
@@ -209,9 +216,12 @@ export function CallScreen({
 
       <div className="flex-1" />
 
-      {/* Liquid-glass control bar — frosted, over the video / aurora */}
+      {/* Controls float directly on the black background — no frosted
+          bar, no card, no glow. FaceTime puts the buttons on the
+          background itself; the person is the content, the buttons
+          just sit under them. */}
       <div
-        className="glass-dark relative z-10 mx-4 mb-4 rounded-[28px] px-4 pt-5"
+        className="relative z-10 mx-4 mb-4 px-4 pt-5"
         style={{ paddingBottom: "max(20px, env(safe-area-inset-bottom, 0px))" }}
       >
         {isRinging && phase === "incoming-ringing" ? (
@@ -219,7 +229,7 @@ export function CallScreen({
             <button onClick={onDecline} className="flex flex-col items-center gap-2.5 active:scale-95 transition-transform duration-200" aria-label="Decline call">
               <div
                 className="w-[72px] h-[72px] rounded-full flex items-center justify-center"
-                style={{ background: "#FF3B30", boxShadow: "0 8px 24px rgba(255,59,48,0.45)" }}
+                style={{ background: "#FF3B30" }}
               >
                 <PhoneOff size={30} color="white" strokeWidth={2} />
               </div>
@@ -227,8 +237,8 @@ export function CallScreen({
             </button>
             <button onClick={onAccept} className="flex flex-col items-center gap-2.5 active:scale-95 transition-transform duration-200" aria-label="Accept call">
               <div
-                className="animate-accept-pulse w-[72px] h-[72px] rounded-full flex items-center justify-center"
-                style={{ background: "#34C759", boxShadow: "0 8px 24px rgba(52,199,89,0.45)" }}
+                className="w-[72px] h-[72px] rounded-full flex items-center justify-center"
+                style={{ background: "#34C759" }}
               >
                 <Phone size={30} color="white" strokeWidth={2} />
               </div>
@@ -251,7 +261,7 @@ export function CallScreen({
               onClick={onHangUp}
               aria-label="End call"
               className="w-[72px] h-[72px] rounded-full flex items-center justify-center active:scale-95 transition-transform duration-200"
-              style={{ background: "#FF3B30", boxShadow: "0 8px 24px rgba(255,59,48,0.45)" }}
+              style={{ background: "#FF3B30" }}
             >
               <PhoneOff size={30} color="white" strokeWidth={2} />
             </button>
@@ -280,8 +290,8 @@ function CallControlButton({
         className="w-14 h-14 rounded-full flex items-center justify-center"
         style={
           active
-            ? { background: "white", boxShadow: "0 0 0 1px rgba(255,255,255,0.6), 0 4px 16px rgba(0,122,255,0.35)" }
-            : { background: "rgba(255,255,255,0.16)", boxShadow: "inset 0 1px 0 rgba(255,255,255,0.28)", border: "1px solid rgba(255,255,255,0.22)" }
+            ? { background: "white" }
+            : { background: "rgba(255,255,255,0.16)" }
         }
       >
         <Icon size={22} color={active ? "#1D1D1F" : "white"} strokeWidth={1.8} />
