@@ -42,6 +42,7 @@ import type { RealtimeChannel } from "@supabase/supabase-js";
 import { createPeerConnection, getLocalMedia, stopMediaStream } from "@/lib/webrtc";
 import { startRingtone, stopRingtone } from "@/lib/ringtone";
 import { createClient } from "@/lib/supabase";
+import { triggerPush } from "@/services/push-service";
 
 const supabase = createClient();
 import {
@@ -327,6 +328,11 @@ export function useCall() {
       call = await initiateCall(calleeId, type);
       setCallId(call.id);
       const callId = call.id;
+
+      // The callee's phone should pop a notification even if Sparks
+      // is closed — the ring only reaches them if the app is open.
+      // Fire-and-forget: the server verifies this call before sending.
+      triggerPush({ kind: "call", callId: call.id, calleeId });
 
       // 1. Signalling + peer connection FIRST. The old order asked for
       // the microphone here, and a caller with no mic threw before

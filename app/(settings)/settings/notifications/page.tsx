@@ -2,12 +2,17 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { MessageCircle, UserPlus, BadgeCheck, Phone, Video, CheckCheck, Trash2 } from "lucide-react";
+import { MessageCircle, UserPlus, BadgeCheck, Phone, Video, CheckCheck, Trash2, Bell } from "lucide-react";
 import { ScreenContainer } from "@/components/layout/ScreenContainer";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { SettingsHeader, SectionLabel, SettingsCard, RowIcon, RowDivider, ToggleRow } from "@/components/settings/settings-ui";
 import { updateOwnProfile } from "@/services/chat-service";
 import { markAllNotificationsRead, clearAllNotifications } from "@/services/notification-service";
+import {
+  getPushState,
+  enablePushNotifications,
+  disablePushNotifications,
+} from "@/services/push-service";
 import { createClient } from "@/lib/supabase";
 import type { Profile } from "@/types";
 
@@ -19,6 +24,10 @@ export default function NotificationSettingsPage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  // Web push on this device (Settings toggle). null = not checked yet.
+  const [pushSupported, setPushSupported] = useState<boolean | null>(null);
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -30,6 +39,11 @@ export default function NotificationSettingsPage() {
       const { data } = await (supabase.from("profiles") as any).select("*").eq("id", user.id).maybeSingle();
       setProfile(data as Profile);
       setLoading(false);
+
+      // Push state is per-device, not per-profile — check it separately.
+      const state = await getPushState().catch(() => ({ supported: false as const }));
+      setPushSupported(state.supported);
+      if (state.supported) setPushEnabled(state.enabled);
     })();
   }, [router]);
 
@@ -47,6 +61,24 @@ export default function NotificationSettingsPage() {
   const handleMarkAllRead = async () => {
     await markAllNotificationsRead().catch(() => {});
     flash("All notifications marked as read.");
+  };
+
+  const handlePushToggle = async (on: boolean) => {
+    if (pushBusy) return;
+    setPushBusy(true);
+    try {
+      if (on) {
+        const result = await enablePushNotifications();
+        setPushEnabled(result.ok);
+        flash(result.message);
+      } else {
+        const result = await disablePushNotifications();
+        setPushEnabled(false);
+        flash(result.message);
+      }
+    } finally {
+      setPushBusy(false);
+    }
   };
 
   const handleClearAll = async () => {
@@ -78,6 +110,21 @@ export default function NotificationSettingsPage() {
               {message}
             </div>
           )}
+
+          <div>
+            <SectionLabel>Push Notifications</SectionLabel>
+            <SettingsCard>
+              <ToggleRow icon={Bell} label="Push notifications" desc="Show a notification on this phone even when Sparks is closed" checked={pushEnabled} onChange={handlePushToggle} last />
+            </SettingsCard>
+            {pushSupported === false && (
+              <p className="text-caption mt-2 px-2" style={{ color: "var(--color-gray-1)" }}>
+                Push notifications aren&apos;t supported in this browser. Open Sparks in Chrome to turn them on.
+              </p>
+            )}
+            <p className="text-caption mt-2 px-2" style={{ color: "var(--color-gray-1)" }}>
+              A call shows as a notification you tap to answer — it can&apos;t ring full-screen like a phone call.
+            </p>
+          </div>
 
           <div>
             <SectionLabel>Notify Me About</SectionLabel>

@@ -13,6 +13,7 @@ import { createClient } from "@/lib/supabase";
 import { canSendMessage, msUntilNextMessageSlot, RateLimitError } from "@/lib/rateLimit";
 import { chatCache } from "@/lib/storage";
 import { sendMediaMessage, getMediaUrl } from "@/services/media-service";
+import { triggerPush } from "@/services/push-service";
 import type { DecryptedMessage, QueuedMessage, MessageReaction } from "@/types";
 
 const supabase = createClient();
@@ -77,6 +78,10 @@ export async function sendMessage({
     envelope && typeof envelope === "object" && envelope.ok === true && envelope.message_id
       ? envelope.message_id
       : (data as string); // Pre-0025 server: the RPC returned the id directly.
+
+  // The other side should pop a notification even if Sparks is closed.
+  // Fire-and-forget: the server verifies this message before sending.
+  triggerPush({ kind: "message", chatId, messageId });
 
   // v1.10.0 — the old code awaited getUser() here, a whole extra
   // network round trip AFTER the insert, before the "Sending…" tick

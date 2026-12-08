@@ -21,7 +21,12 @@ export const config = {
      * screen icon would 307 to /login instead of loading.
      * (The favicon.ico exclusion is now dead config — no such
      * file exists — but it is harmless, so it stays.)
+     * sw.js is excluded for the same reason: the service worker
+     * must be fetchable by the browser even when the session has
+     * expired, or push delivery breaks — the browser re-fetches
+     * the worker on its own, and a 307 to /login would return
+     * HTML as the worker script.
      */
-    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icon|apple-icon|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
+    "/((?!_next/static|_next/image|favicon.ico|manifest.webmanifest|icon|apple-icon|sw.js|.*\\.(?:svg|png|jpg|jpeg|gif|webp)$).*)",
   ],
 };

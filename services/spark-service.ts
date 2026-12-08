@@ -8,6 +8,7 @@
 import { createClient } from "@/lib/supabase";
 import type { SparkRequest, SparkRequestWithProfile, Profile } from "@/types";
 import { PUBLIC_PROFILE_COLUMNS } from "@/types";
+import { triggerPush } from "@/services/push-service";
 
 const supabase = createClient();
 
@@ -114,10 +115,16 @@ export async function sendSparkRequest(
     throw new Error(envelope.message ?? "Couldn't send request. Please try again.");
   }
   if (envelope && typeof envelope === "object" && envelope.ok === true && envelope.request) {
-    return envelope.request as SparkRequest;
+    const request = envelope.request as SparkRequest;
+    // The receiver's phone should pop a notification even if Sparks
+    // is closed. Fire-and-forget: the server verifies this request.
+    triggerPush({ kind: "spark_request", requestId: request.id });
+    return request;
   }
   // Pre-0025 server: the RPC returned the request row directly.
-  return data as SparkRequest;
+  const request = data as SparkRequest;
+  triggerPush({ kind: "spark_request", requestId: request.id });
+  return request;
 }
 
 export async function respondToSparkRequest(
@@ -130,7 +137,13 @@ export async function respondToSparkRequest(
     p_accept: accept,
   });
   if (error) throw error;
-  return data as string | null;
+  const chatId = data as string | null;
+  if (accept && chatId) {
+    // The original sender's phone should pop a notification even if
+    // Sparks is closed. Fire-and-forget: the server verifies the accept.
+    triggerPush({ kind: "spark_accepted", requestId, chatId });
+  }
+  return chatId;
 }
 
 export async function hasAcceptedSpark(otherUserId: string): Promise<boolean> {

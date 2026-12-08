@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import "@/styles/globals.css";
 import { CallProvider } from "@/components/call/CallProvider";
+import PushBootstrap from "@/components/push/PushBootstrap";
 import { AppearanceApplier } from "@/components/appearance/AppearanceApplier";
 import { THEME_INIT_SCRIPT } from "@/lib/theme";
 
@@ -93,6 +94,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             React. */}
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <AppearanceApplier />
+        <PushBootstrap />
         <CallProvider>{children}</CallProvider>
       </body>
     </html>
