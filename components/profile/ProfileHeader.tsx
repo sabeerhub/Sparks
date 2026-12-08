@@ -5,9 +5,9 @@
  * Simple, like the owner's TikTok sample: display name (bold) with
  * the verified tick immediately next to it, @username under the
  * name, big avatar on the RIGHT (blue + badge on the owner's own
- * avatar — tap it to change the photo). Below: the stats row
- * (Connections / Days / Sparks), the bio in the NORMAL system font
- * (the owner decides the bio text; the app never forces a fancy
+ * avatar — tap it to change the photo). Below: the stats,
+ * TikTok-style — number on top, label below (Connections /
+ * Days / Sparks), the bio in the NORMAL system font (the owner
  * font on it), and a tappable link row when the profile has a
  * website (set in Edit Profile — the link comes ONLY from that
  * field, never auto-extracted out of the bio). No stats that don't
@@ -170,32 +170,35 @@ export function ProfileHeader({
         </div>
       </div>
 
-      {/* Stats row — Connections / Days / Sparks, close together
-          with one fixed even gap (16px). Sparks is null when the
-          viewer may not see it: the row just shows the other two. */}
-      <div className="flex items-center gap-4 mt-3">
-        <div>
+      {/* Stats — TikTok-style stack, Apple-clean: number 17 bold
+          on top, label 13 grey below, with one exact 2px gap
+          between number and label in every group, and the even
+          16px gap between the three groups. Labels never wrap.
+          Sparks is null when the viewer may not see it: the row
+          just shows the other two. */}
+      <div className="flex items-start gap-4 mt-3">
+        <div className="flex flex-col gap-[2px]">
           <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 17, lineHeight: "22px" }}>
             {formatStatCount(stats.connections)}
-          </span>{" "}
-          <span style={{ color: "var(--color-gray-1)", fontSize: 13, lineHeight: "18px" }}>
+          </span>
+          <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 13, lineHeight: "18px" }}>
             Connections
           </span>
         </div>
-        <div>
+        <div className="flex flex-col gap-[2px]">
           <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 17, lineHeight: "22px" }}>
             {formatStatCount(stats.days)}
-          </span>{" "}
-          <span style={{ color: "var(--color-gray-1)", fontSize: 13, lineHeight: "18px" }}>
+          </span>
+          <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 13, lineHeight: "18px" }}>
             Days
           </span>
         </div>
         {stats.sparks !== null && (
-          <div>
+          <div className="flex flex-col gap-[2px]">
             <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 17, lineHeight: "22px" }}>
               {formatStatCount(stats.sparks)}
-            </span>{" "}
-            <span style={{ color: "var(--color-gray-1)", fontSize: 13, lineHeight: "18px" }}>
+            </span>
+            <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 13, lineHeight: "18px" }}>
               Sparks
             </span>
           </div>

@@ -1,8 +1,9 @@
 /**
  * app/(profile)/profile/page.tsx
  * Your own profile — simple, like the owner's TikTok sample, and
- * nothing more. The page is just the header: top bar (back + pencil
- * on the left, 3-dots on the right), name + tick, @username, big
+ * nothing more. The page is just the header: top bar (pencil on
+ * the left, 3-dots on the right — no back button, like the TikTok
+ * sample), name + tick, @username, big
  * avatar (blue + opens the photo change), stats close together
  * (Connections / Days / Sparks — all real Sparks numbers), bio in
  * the normal system font, tappable link row. That is all.
@@ -20,7 +21,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, MoreHorizontal, Share2, Bookmark, ShieldCheck, Settings, LogOut, BadgeCheck, LayoutGrid, Diamond, Info } from "lucide-react";
+import { MoreHorizontal, Share2, Bookmark, ShieldCheck, Settings, LogOut, BadgeCheck, LayoutGrid, Diamond, Info } from "lucide-react";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { ShareProfileSheet } from "@/components/profile/ShareProfileSheet";
@@ -193,18 +194,12 @@ export default function ProfilePage() {
     <div className="h-full w-full flex flex-col overflow-hidden relative" style={{ background: "var(--color-background)" }}>
       <StatusBar />
 
-      {/* Top bar — icons only: back + Sparks' own premium pencil
-          (edit) on the left, 3-dots on the right. All three top-bar
-          icons are the standard 22px — no exceptions. */}
+      {/* Top bar — icons only: Sparks' own premium pencil (edit)
+          on the left, 3-dots on the right. No back button here —
+          this is your own profile, like the TikTok sample. Both
+          top-bar icons are the standard 22px — no exceptions. */}
       <div className="flex items-center justify-between px-4 pt-3 relative z-10 flex-shrink-0">
         <div className="flex items-center">
-          <button
-            onClick={() => router.back()}
-            className="pressable w-11 h-11 rounded-full flex items-center justify-center"
-            aria-label="Back"
-          >
-            <ChevronLeft size={22} color="var(--color-blue)" strokeWidth={2} />
-          </button>
           <button
             onClick={() => router.push("/profile/edit")}
             className="pressable w-11 h-11 rounded-full flex items-center justify-center"
