@@ -35,6 +35,22 @@ export async function getMySparkTotal(): Promise<number> {
   return asNumber((data as { total?: unknown } | null)?.total);
 }
 
+/**
+ * Another user's Sparks total — friend-gated (migration 0055).
+ * Returns the total when the caller may see it, NULL when they may
+ * not (setting OFF, or not an accepted friend). The server decides:
+ * the owner always sees their own total; a friend sees it only when
+ * the owner's "Show my Sparks count" setting is ON; a stranger never
+ * sees it. NULL means "show no stat at all" — never a placeholder.
+ */
+export async function getVisibleSparkTotal(userId: string): Promise<number | null> {
+  const { data, error } = await (supabase as any).rpc("get_visible_spark_total", {
+    p_user_id: userId,
+  });
+  if (error || typeof data !== "number" || !Number.isFinite(data)) return null;
+  return data;
+}
+
 const REASON_CODES = [
   "profile_complete",
   "request_accepted",

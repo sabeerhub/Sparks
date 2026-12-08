@@ -1,43 +1,46 @@
 /**
  * app/(profile)/profile/page.tsx
- * Your own profile — Apple Contacts / Settings style, not TikTok.
+ * Your own profile — TikTok layout, from the owner's own TikTok
+ * profile (@svbeer_, sent 2026-12-08 as the reference).
  *
- * Top: avatar, name + tick, @username, bio, then Edit / Share.
- * Below: grouped lists on a flat grey page — Your Sparks (your total
- * is yours alone; tapping it opens the history screen), Shared Media
- * (real photos from your chats, plain 3-column grid, no tabs), About
- * (username / joined / location — no "Days Active", it means nothing),
- * then account navigation and Log Out.
- * No gradients, no glass, no glow, no stats row, no tabs.
+ * Top bar: back + pencil on the left (edit is just the pencil icon,
+ * like TikTok — no "Edit profile" text button), Sparks' own custom
+ * share mark + 3-dots on the right. The 3-dots opens an
+ * Instagram-style menu with all the settings (Edit, Share, Saved
+ * Messages, Security, Request verification for business accounts,
+ * Settings, Log Out).
+ *
+ * Below: name left + big avatar right (blue + on the avatar opens
+ * the photo change), stats row (Connections / Days / Sparks — all
+ * real Sparks numbers), script bio, tappable link row, then the tab
+ * bar (Media / Sparks / Saved — each a real destination), then the
+ * About list. NO recent-images grid on the profile at all (the
+ * owner's order): photos live behind the Media tab on their own
+ * page. No stats that don't exist (no followers, no likes), no
+ * "Days Active" label — the stat is plain "Days" (days on Sparks).
+ *
+ * Type scale — calm and standard, one size per job: name 26/800,
+ * tick 20, username 15, stat number 17/700, stat label 13, bio
+ * script 20, link 15, rows 16-17. No gradients, no glass, no glow.
  */
 "use client";
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronLeft, ChevronRight, Share2, Pencil, ShieldCheck, BadgeCheck, Bookmark, Settings } from "lucide-react";
+import { ChevronLeft, Pencil, MoreHorizontal, Share2, Bookmark, ShieldCheck, Settings, LogOut, BadgeCheck, LayoutGrid, Diamond, Lock } from "lucide-react";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { ShareProfileSheet } from "@/components/profile/ShareProfileSheet";
-import { ProfileHeader } from "@/components/profile/ProfileHeader";
-import { SectionLabel, GroupedList, ListRow, NavRow } from "@/components/profile/ProfileSections";
+import { ProfileHeader, daysOnSparks } from "@/components/profile/ProfileHeader";
+import { SectionLabel, GroupedList, ListRow, ProfileTabBar } from "@/components/profile/ProfileSections";
+import { ShareIcon } from "@/components/brand/ShareIcon";
 import { useAuth } from "@/hooks/useAuth";
 import { createClient } from "@/lib/supabase";
 import { getSparkConnectionsCount, openSavedMessages } from "@/services/chat-service";
 import { getMySparkTotal } from "@/services/points-service";
-import { getRecentMediaThumbnails, getMediaUrl } from "@/services/media-service";
 import type { Profile } from "@/types";
 
 const supabase = createClient();
-
-function ProfileSkeleton() {
-  return (
-    <div className="flex flex-col items-center pt-6 px-4">
-      <div className="w-[112px] h-[112px] rounded-full animate-pulse mb-4" style={{ background: "var(--color-gray-3)" }} />
-      <div className="h-5 w-36 rounded-full mb-2 animate-pulse" style={{ background: "var(--color-gray-3)" }} />
-      <div className="h-4 w-24 rounded-full animate-pulse" style={{ background: "var(--color-gray-3)" }} />
-    </div>
-  );
-}
 
 function formatJoinDate(createdAt: string | undefined): string {
   if (!createdAt) return "—";
@@ -50,10 +53,11 @@ export default function ProfilePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [sparkConnections, setSparkConnections] = useState(0);
   // Migration 0050 — the owner's own Sparks total (0 until they earn).
+  // Always visible to the owner: the setting only gates other people.
   const [sparkTotal, setSparkTotal] = useState(0);
-  const [mediaThumbs, setMediaThumbs] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [shareOpen, setShareOpen] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
 
   useEffect(() => {
     (async () => {
@@ -67,11 +71,6 @@ export default function ProfilePage() {
       setProfile(data as Profile | null);
       getSparkConnectionsCount(user.id).then(setSparkConnections);
       getMySparkTotal().then(setSparkTotal);
-
-      const thumbs = await getRecentMediaThumbnails(9);
-      const urls = await Promise.all(thumbs.map((t) => getMediaUrl(t.mediaPath)));
-      setMediaThumbs(urls.filter((u): u is string => !!u));
-
       setLoading(false);
     })();
   }, [router]);
@@ -86,28 +85,167 @@ export default function ProfilePage() {
     router.push("/");
   };
 
+  // The 3-dots menu — Instagram-style: all the settings in one
+  // place. Phone gets the bottom sheet, desktop the popover anchored
+  // to the button. Blue icons for neutral rows, red only for Log Out.
+  const menuBody = (
+    <>
+      <div
+        className="rounded-2xl overflow-hidden"
+        style={{ background: "var(--color-gray-2)", border: "1px solid var(--hairline)" }}
+      >
+        <button
+          type="button"
+          onClick={() => { setMenuOpen(false); router.push("/profile/edit"); }}
+          className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left"
+        >
+          <Pencil size={19} color="var(--color-blue)" strokeWidth={1.8} />
+          <span className="text-body" style={{ color: "var(--color-black)" }}>Edit profile</span>
+        </button>
+        <div className="ml-4" style={{ height: 1, background: "var(--hairline)" }} />
+        <button
+          type="button"
+          onClick={() => { setMenuOpen(false); setShareOpen(true); }}
+          className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left"
+        >
+          <Share2 size={19} color="var(--color-blue)" strokeWidth={1.8} />
+          <span className="text-body" style={{ color: "var(--color-black)" }}>Share profile</span>
+        </button>
+        <div className="ml-4" style={{ height: 1, background: "var(--hairline)" }} />
+        <button
+          type="button"
+          onClick={() => { setMenuOpen(false); handleMessageSelf(); }}
+          className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left"
+        >
+          <Bookmark size={19} color="var(--color-blue)" strokeWidth={1.8} />
+          <span className="text-body" style={{ color: "var(--color-black)" }}>Saved Messages</span>
+        </button>
+        <div className="ml-4" style={{ height: 1, background: "var(--hairline)" }} />
+        <button
+          type="button"
+          onClick={() => { setMenuOpen(false); router.push("/settings/security"); }}
+          className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left"
+        >
+          <ShieldCheck size={19} color="var(--color-blue)" strokeWidth={1.8} />
+          <span className="text-body" style={{ color: "var(--color-black)" }}>Security Center</span>
+        </button>
+        {/* Business-only (0044, owner decision 2026-12-07): only
+            business accounts may request verification — personal
+            accounts get the tick from the company directly. */}
+        {profile?.account_category === "business" && (
+          <>
+            <div className="ml-4" style={{ height: 1, background: "var(--hairline)" }} />
+            <button
+              type="button"
+              onClick={() => { setMenuOpen(false); router.push("/profile/verification"); }}
+              className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left"
+            >
+              <BadgeCheck size={19} color="var(--color-blue)" strokeWidth={1.8} />
+              <span className="text-body" style={{ color: "var(--color-black)" }}>Request verification</span>
+            </button>
+          </>
+        )}
+        <div className="ml-4" style={{ height: 1, background: "var(--hairline)" }} />
+        <button
+          type="button"
+          onClick={() => { setMenuOpen(false); router.push("/settings"); }}
+          className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left"
+        >
+          <Settings size={19} color="var(--color-blue)" strokeWidth={1.8} />
+          <span className="text-body" style={{ color: "var(--color-black)" }}>Settings</span>
+        </button>
+        <div className="ml-4" style={{ height: 1, background: "var(--hairline)" }} />
+        <button
+          type="button"
+          onClick={() => { setMenuOpen(false); handleLogout(); }}
+          className="pressable w-full flex items-center gap-3 px-4 py-3.5 text-left"
+        >
+          <LogOut size={19} color="var(--color-red)" strokeWidth={1.8} />
+          <span className="text-body font-medium" style={{ color: "var(--color-red)" }}>Log Out</span>
+        </button>
+      </div>
+
+      <button
+        type="button"
+        onClick={() => setMenuOpen(false)}
+        className="pressable w-full mt-2 py-3.5 rounded-2xl text-body font-semibold"
+        style={{ background: "var(--color-gray-2)", color: "var(--color-blue)" }}
+      >
+        Cancel
+      </button>
+    </>
+  );
+
   return (
-    <div className="h-full w-full flex flex-col overflow-hidden relative" style={{ background: "var(--color-gray-2)" }}>
+    <div className="h-full w-full flex flex-col overflow-hidden relative" style={{ background: "var(--color-background)" }}>
       <StatusBar />
 
-      {/* Top bar — plain back chevron, @username centred. No glass. */}
+      {/* Top bar — TikTok-style, icons only: back + pencil on the
+          left, Sparks' own share mark + 3-dots on the right. */}
       <div className="flex items-center justify-between px-4 pt-3 relative z-10 flex-shrink-0">
-        <button
-          onClick={() => router.back()}
-          className="pressable w-11 h-11 rounded-full flex items-center justify-center"
-          aria-label="Back"
-        >
-          <ChevronLeft size={22} color="var(--color-blue)" strokeWidth={2} />
-        </button>
-        <span className="text-body font-semibold truncate" style={{ color: "var(--color-black)" }}>
-          @{profile?.username ?? ""}
-        </span>
-        <span className="w-11 h-11 flex-shrink-0" aria-hidden />
+        <div className="flex items-center">
+          <button
+            onClick={() => router.back()}
+            className="pressable w-11 h-11 rounded-full flex items-center justify-center"
+            aria-label="Back"
+          >
+            <ChevronLeft size={22} color="var(--color-blue)" strokeWidth={2} />
+          </button>
+          <button
+            onClick={() => router.push("/profile/edit")}
+            className="pressable w-11 h-11 rounded-full flex items-center justify-center"
+            aria-label="Edit profile"
+          >
+            <Pencil size={21} color="var(--color-black)" strokeWidth={1.8} />
+          </button>
+        </div>
+        <div className="flex items-center">
+          <button
+            onClick={() => setShareOpen(true)}
+            className="pressable w-11 h-11 rounded-full flex items-center justify-center"
+            aria-label="Share profile"
+          >
+            <ShareIcon size={22} color="var(--color-black)" />
+          </button>
+          <div className="relative">
+            <button
+              onClick={() => setMenuOpen(true)}
+              className="pressable w-11 h-11 rounded-full flex items-center justify-center"
+              aria-label="More options"
+              aria-haspopup="menu"
+            >
+              <MoreHorizontal size={22} color="var(--color-black)" strokeWidth={2} />
+            </button>
+            {/* Desktop: the menu is a popover anchored to this button.
+                Phone gets the bottom sheet below. */}
+            {menuOpen && (
+              <>
+                <div className="hidden md:block fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
+                <div
+                  className="hidden md:block absolute right-0 top-full mt-2 z-50 w-[320px] rounded-[20px] px-2 pt-3 pb-3"
+                  role="menu"
+                  aria-label="Profile options"
+                  style={{ background: "var(--color-surface)", border: "1px solid var(--hairline)", boxShadow: "0 12px 32px rgba(0,0,0,0.14)" }}
+                >
+                  {menuBody}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto relative z-10">
         {loading || !profile ? (
-          <ProfileSkeleton />
+          <div className="flex flex-col pt-6 px-4">
+            <div className="flex items-start justify-between">
+              <div>
+                <div className="h-7 w-36 rounded-full mb-2 animate-pulse" style={{ background: "var(--color-gray-3)" }} />
+                <div className="h-4 w-24 rounded-full animate-pulse" style={{ background: "var(--color-gray-3)" }} />
+              </div>
+              <div className="w-24 h-24 rounded-full animate-pulse" style={{ background: "var(--color-gray-3)" }} />
+            </div>
+          </div>
         ) : (
           <div className="w-full max-w-[640px] md:max-w-[720px] mx-auto px-4 pb-24">
             <ProfileHeader
@@ -117,94 +255,30 @@ export default function ProfilePage() {
               businessVerified={profile.is_business_verified}
               premium={profile.is_premium}
               avatarUrl={profile.avatar_url}
-              online
               bio={profile.bio}
-              actions={
-                <div className="flex gap-3">
-                  <button
-                    onClick={() => router.push("/profile/edit")}
-                    className="pressable flex-1 flex items-center justify-center gap-1.5 py-3 rounded-full text-body font-semibold"
-                    style={{ background: "var(--color-gray-3)", color: "var(--color-black)" }}
-                  >
-                    <Pencil size={16} strokeWidth={1.8} /> Edit profile
-                  </button>
-                  {/* Solid blue, no glow shadow. */}
-                  <button
-                    onClick={() => setShareOpen(true)}
-                    className="pressable flex-1 flex items-center justify-center gap-1.5 py-3 rounded-full text-body font-semibold text-white"
-                    style={{ background: "var(--color-blue)" }}
-                  >
-                    <Share2 size={16} strokeWidth={2} /> Share profile
-                  </button>
-                </div>
-              }
+              stats={{
+                connections: sparkConnections,
+                days: daysOnSparks(profile.created_at),
+                // Your own total is always yours to see.
+                sparks: sparkTotal,
+              }}
+              onAvatarPlus={() => router.push("/profile/edit")}
             />
 
-            {/* Your Sparks — Migration 0050: the balance in
-                spark_point_balances, awarded server-side only
-                (profile +100, accept +25, daily chat +10, voice +50,
-                video +100; verified 5x). Tapping Sparks opens the
-                history screen ("Why I earned"). Other people's
-                profiles never show a Sparks total — yours is yours
-                alone. Connections is the count of accepted Sparks. */}
-            <SectionLabel>Your Sparks</SectionLabel>
-            <GroupedList>
-              <ListRow
-                label="Sparks"
-                value={sparkTotal.toLocaleString()}
-                onClick={() => router.push("/profile/sparks")}
-              />
-              <ListRow label="Connections" value={sparkConnections.toLocaleString()} />
-            </GroupedList>
+            {/* Tab bar — three real destinations, TikTok-style.
+                Media: your shared photos on their own page (no
+                images on the profile itself). Sparks: your points
+                history ("Why I earned"). Saved: your saved messages,
+                private to you. */}
+            <ProfileTabBar
+              tabs={[
+                { id: "media", icon: LayoutGrid, label: "Shared media", onClick: () => router.push("/profile/media") },
+                { id: "sparks", icon: Diamond, label: "Sparks history", onClick: () => router.push("/profile/sparks") },
+                { id: "saved", icon: Lock, label: "Saved Messages", onClick: handleMessageSelf },
+              ]}
+            />
 
-            {/* Shared media — real photos from chats, plain 3-column
-                square grid, flush to the section edges. No tabs. */}
-            <div className="flex items-end justify-between px-1 pt-6 pb-2">
-              <span
-                className="text-caption font-semibold uppercase tracking-wide"
-                style={{ color: "var(--color-gray-1)" }}
-              >
-                Shared Media
-              </span>
-              {mediaThumbs.length > 0 && (
-                <button
-                  onClick={() => router.push("/profile/media")}
-                  className="pressable flex items-center gap-0.5 text-caption font-medium"
-                  style={{ color: "var(--color-blue)" }}
-                >
-                  View all <ChevronRight size={14} strokeWidth={2} />
-                </button>
-              )}
-            </div>
-            {mediaThumbs.length > 0 ? (
-              <div className="grid grid-cols-3 gap-[2px] -mx-4">
-                {mediaThumbs.map((url) => (
-                  <button
-                    key={url}
-                    onClick={() => router.push("/profile/media")}
-                    className="pressable overflow-hidden"
-                    aria-label="Open shared media"
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={url}
-                      alt=""
-                      loading="lazy"
-                      className="w-full object-cover"
-                      style={{ aspectRatio: "1 / 1" }}
-                      onError={() => setMediaThumbs((prev) => prev.filter((u) => u !== url))}
-                    />
-                  </button>
-                ))}
-              </div>
-            ) : (
-              <div className="flex flex-col items-center py-10 px-4 text-center">
-                <p className="text-body font-medium" style={{ color: "var(--color-black)" }}>No shared media yet</p>
-                <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>Photos you share in chats will appear here.</p>
-              </div>
-            )}
-
-            {/* About — username, joined, location. No "Days Active". */}
+            {/* About — username, joined, location. */}
             <SectionLabel>About</SectionLabel>
             <GroupedList>
               <ListRow label="Username" value={`@${profile.username}`} />
@@ -213,27 +287,6 @@ export default function ProfilePage() {
                 <ListRow label="Location" value={profile.location} />
               )}
             </GroupedList>
-
-            {/* Account navigation. */}
-            <div className="pt-6">
-              <GroupedList>
-                <NavRow icon={ShieldCheck} label="Security Center" desc="Manage your account security" onClick={() => router.push("/settings/security")} />
-                {/* Business-only (0044, owner decision 2026-12-07):
-                    only business accounts may request verification —
-                    personal accounts get the tick from the company
-                    directly. The row is hidden for personal accounts. */}
-                {profile.account_category === "business" && (
-                  <NavRow icon={BadgeCheck} label="Request verification" desc={profile.is_verified ? "You are verified" : "Apply for the Blue Verified badge"} onClick={() => router.push("/profile/verification")} />
-                )}
-                <NavRow icon={Bookmark} label="Saved Messages" desc="Messages you saved" onClick={handleMessageSelf} />
-                <NavRow icon={Settings} label="Settings" desc="Account, privacy, notifications" onClick={() => router.push("/settings")} />
-              </GroupedList>
-              <div className="flex justify-center pt-4">
-                <button onClick={handleLogout} className="pressable px-5 py-2.5 text-body font-semibold rounded-full" style={{ color: "var(--color-red)" }}>
-                  Log Out
-                </button>
-              </div>
-            </div>
           </div>
         )}
       </div>
@@ -249,6 +302,26 @@ export default function ProfilePage() {
           userId={profile.id}
           username={profile.username}
         />
+      )}
+
+      {/* 3-dots menu — phone: the iOS action sheet. */}
+      {menuOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-end justify-center md:hidden"
+          onClick={() => setMenuOpen(false)}
+          role="menu"
+          aria-label="Profile options"
+        >
+          <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.4)" }} />
+          <div
+            className="relative w-full max-w-lg rounded-t-3xl px-2 pt-3 pb-6"
+            style={{ background: "var(--color-surface)" }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-10 h-1 rounded-full mx-auto mb-3" style={{ background: "var(--color-gray-3)" }} />
+            {menuBody}
+          </div>
+        </div>
       )}
     </div>
   );

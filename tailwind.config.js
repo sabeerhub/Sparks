@@ -30,10 +30,16 @@ module.exports = {
       // and footnotes. (The landing hero is the single exception: it uses
       // the .text-display class in globals.css.) Notification badges keep
       // their 9–10px micro size — a badge is not body copy.
+      // 2026-12-08 (Profile v2): these values were 24/16/12 while
+      // globals.css defined .text-title/.text-body/.text-caption as
+      // 26/17/13 — the CSS won at runtime, so the config lied. Aligned
+      // here to the real scale (26/17/13). No visual change; one
+      // source of truth from now on. New sizes go through this scale,
+      // never a one-off inline number.
       fontSize: {
-        title: ["24px", { lineHeight: "30px", letterSpacing: "-0.02em", fontWeight: "700" }],
-        body: ["16px", { lineHeight: "24px" }],
-        caption: ["12px", { lineHeight: "16px" }],
+        title: ["26px", { lineHeight: "32px", letterSpacing: "-0.02em", fontWeight: "700" }],
+        body: ["17px", { lineHeight: "26px" }],
+        caption: ["13px", { lineHeight: "18px" }],
       },
       borderRadius: {
         sm: "16px",

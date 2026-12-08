@@ -34,6 +34,13 @@ export interface Profile {
   online_status_visible: boolean;
   read_receipts_enabled: boolean;
   typing_indicator_enabled: boolean;
+  // Migration 0055 — "Show my Sparks count" (Settings → Privacy,
+  // default true). When true, accepted friends can see this user's
+  // Sparks total on their profile; when false, nobody but the owner
+  // sees it. Enforced server-side by get_visible_spark_total() —
+  // the flag itself is NOT in PUBLIC_PROFILE_COLUMNS (a stranger
+  // has no business reading the preference either).
+  show_sparks_count: boolean;
   profile_visibility: "everyone" | "sparks_only" | "nobody";
   who_can_spark: "everyone" | "nobody";
   notify_messages: boolean;

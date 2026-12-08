@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Eye, Radio, CheckCheck, Keyboard, UserCircle, UserPlus, Ban } from "lucide-react";
+import { Eye, Radio, CheckCheck, Keyboard, Diamond, UserCircle, UserPlus, Ban } from "lucide-react";
 import { ScreenContainer } from "@/components/layout/ScreenContainer";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { Avatar } from "@/components/ui/Avatar";
@@ -77,6 +77,15 @@ export default function PrivacySettingsPage() {
               <ToggleRow icon={CheckCheck} label="Read Receipts" desc="Let others see when you've read their messages" checked={profile.read_receipts_enabled} onChange={(v) => updateField({ read_receipts_enabled: v })} />
               <RowDivider />
               <ToggleRow icon={Keyboard} label="Typing Indicator" desc="Show others when you're typing" checked={profile.typing_indicator_enabled} onChange={(v) => updateField({ typing_indicator_enabled: v })} />
+              <RowDivider />
+              {/* Migration 0055 — Snapchat-like rule: the Sparks total on
+                  your profile is a choice, not public by default to the
+                  world. ON (default): accepted friends can see your total.
+                  OFF: nobody but you sees it. Strangers never see it
+                  either way (the server enforces that). The `?? true`
+                  matches the migration default: before 0055 runs, the
+                  column does not exist yet and the field reads undefined. */}
+              <ToggleRow icon={Diamond} label="Show my Sparks count" desc="Accepted friends can see your Sparks total on your profile" checked={profile.show_sparks_count ?? true} onChange={(v) => updateField({ show_sparks_count: v })} />
             </SettingsCard>
           </div>
 

@@ -1,13 +1,24 @@
 /**
  * app/(profile)/profile/[userId]/page.tsx
- * Another user's profile — Apple Contacts / Settings style.
+ * Another user's profile — TikTok layout, from the owner's own
+ * TikTok profile (@svbeer_, sent 2026-12-08 as the reference).
  *
- * Top: avatar, name + tick, @username, bio, then the actions
- * (Spark request / Message, voice, video, share). Below: Shared
- * Media (real photos from your chats with them, plain 3-column
- * grid, tap opens the full image viewer), About (username / joined /
- * location / connections), then Block. No stats row, no "Days
- * Active", no Media/About tabs, no glass, no glow, no gradient.
+ * Top bar: back on the left, Sparks' own custom share mark + 3-dots
+ * on the right. Below: name left + big avatar right, stats row
+ * (Connections / Days / Sparks), script bio, tappable link row, then
+ * the actions (Spark request / Message, voice, video). The tab bar
+ * appears only when there are shared photos (Media opens the full
+ * image viewer; About scrolls to the About list) — no fake tabs.
+ * NO recent-images grid on the profile at all (the owner's order):
+ * photos live behind the Media tab in the full viewer. About
+ * (username / joined / location), then Block (two taps, as before).
+ *
+ * The Sparks stat is friend-gated (migration 0055, Snapchat-like):
+ * it shows only when the server says the viewer may see it (owner's
+ * setting ON and an accepted Spark connection); otherwise the row
+ * just shows Connections and Days — no placeholder, no zero.
+ * The detailed "Why I earned" history stays private (own profile
+ * only) and is never shown here.
  *
  * The 3-dot menu holds Share profile, About account, Report user
  * and Block user. Block is always two taps, so it can never happen
@@ -17,17 +28,19 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { ChevronLeft, Share2, Pencil, Phone, Video, Ban, X, MoreHorizontal, Info, Flag } from "lucide-react";
+import { ChevronLeft, Share2, Pencil, Phone, Video, Ban, X, MoreHorizontal, Info, Flag, LayoutGrid } from "lucide-react";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { ShareProfileSheet } from "@/components/profile/ShareProfileSheet";
 import { ReportSheet } from "@/components/report/ReportSheet";
-import { ProfileHeader } from "@/components/profile/ProfileHeader";
-import { SectionLabel, GroupedList, ListRow } from "@/components/profile/ProfileSections";
+import { ProfileHeader, daysOnSparks } from "@/components/profile/ProfileHeader";
+import { SectionLabel, GroupedList, ListRow, ProfileTabBar } from "@/components/profile/ProfileSections";
+import { ShareIcon } from "@/components/brand/ShareIcon";
 import { SparkRequestButton } from "@/components/spark/SparkRequestButton";
 import { ImageViewer, type ViewerImage } from "@/components/chat/ImageViewer";
 import { createClient } from "@/lib/supabase";
 import { getSparkConnectionsCount, getNickname, setNickname, findDirectChatId, isUserBlocked, blockUser, unblockUser } from "@/services/chat-service";
 import { hasAcceptedSpark } from "@/services/spark-service";
+import { getVisibleSparkTotal } from "@/services/points-service";
 import { getChatMedia, getMediaUrl } from "@/services/media-service";
 import { useCallActions } from "@/components/call/CallProvider";
 import { formatMessageTime } from "@/utils/helpers";
@@ -48,12 +61,16 @@ export default function PublicProfilePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [nickname, setNicknameState] = useState<string | null>(null);
   const [sparkConnections, setSparkConnections] = useState(0);
+  // Migration 0055 — the Sparks stat, friend-gated. Null = hidden
+  // (setting OFF, or viewer is not an accepted friend). Awaited in
+  // load() so the stats row paints correctly the first time.
+  const [visibleSparks, setVisibleSparks] = useState<number | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const [canCall, setCanCall] = useState(false);
-  // Shared media, with sender + time + file name attached — the grid
-  // needs them to open a photo in the full image viewer.
+  // Shared media — kept for the full image viewer behind the Media
+  // tab only. There is NO grid on the profile itself (owner's order).
   const [mediaItems, setMediaItems] = useState<{ id: string; mediaPath: string; url: string; senderId: string; createdAt: string; fileName: string }[]>([]);
   const [mediaLoading, setMediaLoading] = useState(true);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -66,8 +83,8 @@ export default function PublicProfilePage() {
   const [nickDraft, setNickDraft] = useState("");
   const [nickSaving, setNickSaving] = useState(false);
   const { placeCall } = useCallActions();
-  // The About section sits below the media grid now (no tabs) —
-  // the menu's "About account" row scrolls to it.
+  // The About section sits below the tab bar — the menu's "About
+  // account" row and the About tab both scroll to it.
   const aboutRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
@@ -96,6 +113,11 @@ export default function PublicProfilePage() {
     setProfile(data as Profile | null);
     getSparkConnectionsCount(userId).then(setSparkConnections);
     hasAcceptedSpark(userId).then(setCanCall);
+    // Friend-gated Sparks total (0055) — awaited so the stats row
+    // paints correctly the first time instead of popping in late.
+    // Returns null when the viewer may not see it.
+    const visible = await getVisibleSparkTotal(userId);
+    setVisibleSparks(visible);
     if (user && user.id !== userId) {
       getNickname(userId).then(setNicknameState);
       isUserBlocked(userId).then(setBlocked);
@@ -107,7 +129,7 @@ export default function PublicProfilePage() {
           setMediaLoading(false);
           return;
         }
-        // The grid + viewer show the whole shared history, sent and
+        // The viewer shows the whole shared history, sent and
         // received, newest first — not just the first few photos.
         const items = await getChatMedia(chatId, 100);
         const resolved = await Promise.all(
@@ -192,7 +214,7 @@ export default function PublicProfilePage() {
 
   if (loading || !profile) {
     return (
-      <div className="h-full w-full flex flex-col" style={{ background: "var(--color-gray-2)" }}>
+      <div className="h-full w-full flex flex-col" style={{ background: "var(--color-background)" }}>
         <StatusBar />
         <div className="flex-1 flex items-center justify-center">
           <div className="w-6 h-6 rounded-full border-2 animate-spin" style={{ borderColor: "var(--color-gray-3)", borderTopColor: "var(--color-blue)" }} />
@@ -268,11 +290,11 @@ export default function PublicProfilePage() {
   );
 
   return (
-    <div className="h-full w-full flex flex-col overflow-hidden" style={{ background: "var(--color-gray-2)" }}>
+    <div className="h-full w-full flex flex-col overflow-hidden" style={{ background: "var(--color-background)" }}>
       <StatusBar />
 
-      {/* Top bar — plain back chevron, @username centred, 3-dot menu.
-          No glass. */}
+      {/* Top bar — TikTok-style, icons only: back on the left,
+          Sparks' own share mark + 3-dots on the right. */}
       <div className="flex items-center justify-between px-4 pt-3 flex-shrink-0">
         <button
           onClick={() => router.back()}
@@ -281,34 +303,40 @@ export default function PublicProfilePage() {
         >
           <ChevronLeft size={22} color="var(--color-blue)" strokeWidth={2} />
         </button>
-        <span className="text-body font-semibold truncate" style={{ color: "var(--color-black)" }}>
-          @{profile.username}
-        </span>
-        <div className="relative">
+        <div className="flex items-center">
           <button
-            onClick={() => setMenuOpen(true)}
+            onClick={() => setShareOpen(true)}
             className="pressable w-11 h-11 rounded-full flex items-center justify-center"
-            aria-label="More options"
-            aria-haspopup="menu"
+            aria-label="Share profile"
           >
-            <MoreHorizontal size={20} color="var(--color-blue)" strokeWidth={2} />
+            <ShareIcon size={22} color="var(--color-black)" />
           </button>
-          {/* Desktop: the menu is a popover anchored to this button,
-              not a sheet floating in the middle of the screen.
-              Phone still gets the bottom sheet below. */}
-          {menuOpen && (
-            <>
-              <div className="hidden md:block fixed inset-0 z-40" onClick={() => { setMenuOpen(false); setBlockArmed(false); }} />
-              <div
-                className="hidden md:block absolute right-0 top-full mt-2 z-50 w-[320px] rounded-[20px] px-2 pt-3 pb-3"
-                role="menu"
-                aria-label="Profile options"
-                style={{ background: "var(--color-surface)", border: "1px solid var(--hairline)", boxShadow: "0 12px 32px rgba(0,0,0,0.14)" }}
-              >
-                {menuBody}
-              </div>
-            </>
-          )}
+          <div className="relative">
+            <button
+              onClick={() => setMenuOpen(true)}
+              className="pressable w-11 h-11 rounded-full flex items-center justify-center"
+              aria-label="More options"
+              aria-haspopup="menu"
+            >
+              <MoreHorizontal size={22} color="var(--color-black)" strokeWidth={2} />
+            </button>
+            {/* Desktop: the menu is a popover anchored to this button,
+                not a sheet floating in the middle of the screen.
+                Phone still gets the bottom sheet below. */}
+            {menuOpen && (
+              <>
+                <div className="hidden md:block fixed inset-0 z-40" onClick={() => { setMenuOpen(false); setBlockArmed(false); }} />
+                <div
+                  className="hidden md:block absolute right-0 top-full mt-2 z-50 w-[320px] rounded-[20px] px-2 pt-3 pb-3"
+                  role="menu"
+                  aria-label="Profile options"
+                  style={{ background: "var(--color-surface)", border: "1px solid var(--hairline)", boxShadow: "0 12px 32px rgba(0,0,0,0.14)" }}
+                >
+                  {menuBody}
+                </div>
+              </>
+            )}
+          </div>
         </div>
       </div>
 
@@ -321,8 +349,14 @@ export default function PublicProfilePage() {
             businessVerified={profile.is_business_verified}
             premium={profile.is_premium}
             avatarUrl={profile.avatar_url}
-            online={profile.is_online}
             bio={profile.bio}
+            stats={{
+              connections: sparkConnections,
+              days: daysOnSparks(profile.created_at),
+              // Friend-gated (0055): null when the viewer may not
+              // see it — the row just shows the other two stats.
+              sparks: visibleSparks,
+            }}
             nameExtra={
               !isSelf ? (
                 <button
@@ -337,15 +371,15 @@ export default function PublicProfilePage() {
             }
             actions={
               blocked ? (
-                <p className="text-center text-body" style={{ color: "var(--color-gray-1)" }}>
+                <p className="text-body" style={{ color: "var(--color-gray-1)" }}>
                   You blocked {firstName}. Unblock below to message or call them again.
                 </p>
               ) : (
                 /* One 48px action height, one row, nothing squeezed:
-                   Message flexes, voice / video / Share are 48px
-                   circles. Surface circles with a hairline border —
-                   no glass. The header already pads px-4, so this row
-                   adds none — everything aligns to the same 16px edge. */
+                   Spark request / Message flexes, voice / video are
+                   48px circles. Surface circles with a hairline
+                   border — no glass. Share lives in the top bar now,
+                   not in this row. */
                 <div className="flex items-center gap-2">
                   {currentUserId && !isSelf && (
                     <div className="flex-1 min-w-0">
@@ -372,84 +406,30 @@ export default function PublicProfilePage() {
                       </button>
                     </>
                   )}
-                  <button
-                    onClick={() => setShareOpen(true)}
-                    className="pressable w-12 h-12 flex items-center justify-center rounded-full flex-shrink-0"
-                    style={{ background: "var(--color-surface)", border: "1px solid var(--hairline)" }}
-                    aria-label="Share profile"
-                  >
-                    <Share2 size={19} color="var(--color-blue)" strokeWidth={1.8} />
-                  </button>
                 </div>
               )
             }
           />
           {nickname && (
-            <p className="text-center text-caption mt-2" style={{ color: "var(--color-gray-1)" }}>
+            <p className="mt-2" style={{ color: "var(--color-gray-1)", fontSize: 13, lineHeight: "18px" }}>
               Real name: {profile.full_name} (nickname only you can see)
             </p>
           )}
 
-          {/* Shared media — real photos from your chats with them:
-              square 1:1 tiles, uniform 2px gaps, flush to the section
-              edges. Tapping a photo opens it full-screen in the image
-              viewer (sender + time, n of m, Download + Share,
-              pinch / double-tap zoom). No tabs. */}
-          <div className="flex items-end justify-between px-1 pt-6 pb-2">
-            <span
-              className="text-caption font-semibold uppercase tracking-wide"
-              style={{ color: "var(--color-gray-1)" }}
-            >
-              Shared Media
-            </span>
-            {mediaItems.length > 0 && (
-              <span
-                className="text-caption font-medium"
-                style={{ color: "var(--color-gray-1)" }}
-              >
-                {mediaItems.length} {mediaItems.length === 1 ? "photo" : "photos"} shared
-              </span>
-            )}
-          </div>
-          {mediaLoading ? (
-            <div className="grid grid-cols-3 gap-[2px] -mx-4">
-              {[1, 2, 3, 4, 5, 6].map((i) => (
-                <div key={i} className="aspect-square animate-pulse" style={{ background: "var(--color-gray-3)" }} />
-              ))}
-            </div>
-          ) : mediaItems.length > 0 ? (
-            <div className="grid grid-cols-3 gap-[2px] -mx-4">
-              {mediaItems.map((item, i) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setViewerIndex(i)}
-                  aria-label={`Open shared photo ${i + 1} of ${mediaItems.length}`}
-                  className="pressable relative aspect-square overflow-hidden"
-                  style={{ background: "var(--color-gray-3)" }}
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={item.url}
-                    alt=""
-                    loading="lazy"
-                    className="absolute inset-0 w-full h-full object-cover"
-                    onError={() => setMediaItems((prev) => prev.filter((t) => t.id !== item.id))}
-                  />
-                </button>
-              ))}
-            </div>
-          ) : (
-            <div className="flex flex-col items-center py-10 px-4 text-center">
-              <p className="text-body font-medium" style={{ color: "var(--color-black)" }}>No shared media yet</p>
-              <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>
-                Photos shared in your chats with {firstName} will appear here.
-              </p>
-            </div>
+          {/* Tab bar — only when there are shared photos: Media opens
+              the full image viewer, About scrolls to the About list.
+              No photos, no tab bar — no fake tabs. */}
+          {!mediaLoading && mediaItems.length > 0 && (
+            <ProfileTabBar
+              tabs={[
+                { id: "media", icon: LayoutGrid, label: "Shared media", onClick: () => setViewerIndex(0) },
+                { id: "about", icon: Info, label: "About account", onClick: () => aboutRef.current?.scrollIntoView({ behavior: "smooth" }) },
+              ]}
+            />
           )}
 
-          {/* About — username, joined, location, connections.
-              No "Days Active". */}
+          {/* About — username, joined, location. Connections lives
+              in the stats row above, not repeated here. */}
           <div ref={aboutRef}>
             <SectionLabel>About</SectionLabel>
             <GroupedList>
@@ -458,7 +438,6 @@ export default function PublicProfilePage() {
               {profile.location && (
                 <ListRow label="Location" value={profile.location} />
               )}
-              <ListRow label="Connections" value={sparkConnections.toLocaleString()} />
             </GroupedList>
           </div>
 

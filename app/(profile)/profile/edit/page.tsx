@@ -118,7 +118,7 @@ export default function EditProfilePage() {
 
   if (loading) {
     return (
-      <div className="app-surface h-full w-full">
+      <div className="h-full w-full" style={{ background: "var(--color-background)" }}>
         <StatusBar />
         <div className="flex items-center justify-center h-full">
           <div className="w-6 h-6 rounded-full border-2 animate-spin" style={{ borderColor: "var(--color-gray-3)", borderTopColor: "var(--color-blue)" }} />
@@ -129,20 +129,26 @@ export default function EditProfilePage() {
 
   return (
     <>
-      <div className="app-surface h-full w-full flex flex-col">
+      {/* Flat page, no app-surface wash, no frosted header, no glass,
+          no glow shadows anywhere — the same calm as the profile. */}
+      <div className="h-full w-full flex flex-col" style={{ background: "var(--color-background)" }}>
         <StatusBar />
 
-        {/* Header bar */}
-        <div className="frosted-header flex items-center justify-between px-4 py-3 flex-shrink-0">
-          <button onClick={() => router.back()} className="glass pressable px-4 py-2 rounded-full text-body font-medium" style={{ color: "var(--color-gray-1)" }}>
+        {/* Header bar — plain, hairline below. The title is a 17px
+            semibold nav title, not a 26px shout. Save is flat blue. */}
+        <div
+          className="flex items-center justify-between px-4 py-3 flex-shrink-0"
+          style={{ borderBottom: "1px solid var(--hairline)" }}
+        >
+          <button onClick={() => router.back()} className="pressable text-body font-medium" style={{ color: "var(--color-gray-1)" }}>
             Cancel
           </button>
-          <h1 className="text-title font-bold">Edit Profile</h1>
+          <h1 className="font-semibold" style={{ color: "var(--color-black)", fontSize: 17, lineHeight: "22px" }}>Edit Profile</h1>
           <button
             onClick={handleSave}
             disabled={saving || uploading}
-            className="pressable px-4 py-2 rounded-full text-body font-semibold text-white disabled:opacity-40"
-            style={{ background: "var(--color-blue)", boxShadow: "0 4px 14px rgba(0,122,255,0.3)" }}
+            className="pressable text-body font-semibold disabled:opacity-40"
+            style={{ color: "var(--color-blue)" }}
           >
             {saving ? "Saving…" : "Save"}
           </button>
@@ -150,18 +156,14 @@ export default function EditProfilePage() {
 
         <div className="flex-1 overflow-y-auto">
           <div className="w-full max-w-[640px] mx-auto px-4 pt-4 pb-8 space-y-4">
-            {/* Avatar — TikTok style: open centred avatar with a camera
-                badge, no card around it. */}
+            {/* Avatar — open centred avatar with a camera badge, no
+                card around it, no ring, no glow. */}
             <div className="px-5 py-6 flex flex-col items-center">
               <button onClick={handlePickPhoto} className="relative pressable" disabled={uploading} aria-label="Change photo">
-                <div className="rounded-full p-1" style={{ background: "rgba(255,255,255,0.9)", boxShadow: "0 8px 24px rgba(0,122,255,0.18)" }}>
-                  <div className="rounded-full ring-4 ring-white/80">
-                    <Avatar name={fullName || "?"} src={avatarPreview} size={112} />
-                  </div>
-                </div>
+                <Avatar name={fullName || "?"} src={avatarPreview} size={112} />
                 <div
-                  className="absolute bottom-1 right-1 w-9 h-9 rounded-full flex items-center justify-center border-[3px] border-white"
-                  style={{ background: "var(--color-blue)", boxShadow: "0 4px 12px rgba(0,122,255,0.35)" }}
+                  className="absolute bottom-1 right-1 w-9 h-9 rounded-full flex items-center justify-center"
+                  style={{ background: "var(--color-blue)", border: "3px solid var(--color-background)" }}
                 >
                   {uploading ? (
                     <div className="w-4 h-4 rounded-full border-2 animate-spin" style={{ borderColor: "rgba(255,255,255,0.4)", borderTopColor: "white" }} />
@@ -184,23 +186,29 @@ export default function EditProfilePage() {
             </div>
 
             {error && (
-              <div className="glass-card px-4 py-3.5 rounded-[20px] text-body font-medium" style={{ background: "rgba(255,59,48,0.12)", color: "var(--color-red)" }}>
+              <div
+                className="px-4 py-3.5 rounded-2xl text-body font-medium"
+                style={{ background: "rgba(255,59,48,0.12)", color: "var(--color-red)", border: "1px solid var(--hairline)" }}
+              >
                 {error}
               </div>
             )}
 
-            {/* Identity fields */}
-            <div className="glass-card rounded-[24px] overflow-hidden">
+            {/* Identity fields — flat surface, hairline border. */}
+            <div
+              className="rounded-2xl overflow-hidden"
+              style={{ background: "var(--color-surface)", border: "1px solid var(--hairline)" }}
+            >
               <Field label="Name">
                 <input
                   value={fullName}
                   onChange={(e) => setFullName(e.target.value)}
                   maxLength={50}
                   placeholder="Your name"
-                  className="glass-input flex-1 text-body outline-none px-4 py-2.5 rounded-full text-right min-w-0"
+                  className="flex-1 text-body outline-none bg-transparent text-right min-w-0"
                 />
               </Field>
-              <div className="mx-4" style={{ height: 1, background: "var(--color-gray-2)" }} />
+              <div className="mx-4" style={{ height: 1, background: "var(--hairline)" }} />
               <Field label="Username" readOnly>
                 <span className="flex-1 text-body text-right truncate" style={{ color: "var(--color-gray-1)" }}>
                   @{profile?.username}
@@ -209,7 +217,10 @@ export default function EditProfilePage() {
             </div>
 
             {/* Bio */}
-            <div className="glass-card rounded-[24px] p-5">
+            <div
+              className="rounded-2xl p-5"
+              style={{ background: "var(--color-surface)", border: "1px solid var(--hairline)" }}
+            >
               <div className="flex items-center justify-between mb-2">
                 <label className="text-caption font-semibold uppercase tracking-wide" style={{ color: "var(--color-gray-1)" }}>Bio</label>
                 <span className="text-caption" style={{ color: "var(--color-gray-1)" }}>
@@ -226,7 +237,10 @@ export default function EditProfilePage() {
             </div>
 
             {/* Location */}
-            <div className="glass-card rounded-[24px] p-5">
+            <div
+              className="rounded-2xl p-5"
+              style={{ background: "var(--color-surface)", border: "1px solid var(--hairline)" }}
+            >
               <label className="text-caption font-semibold uppercase tracking-wide block mb-2" style={{ color: "var(--color-gray-1)" }}>Location</label>
               <input
                 value={location}
@@ -237,12 +251,13 @@ export default function EditProfilePage() {
               />
             </div>
 
-            {/* Bottom save — thumb-reachable, same action as the header. */}
+            {/* Bottom save — thumb-reachable, same action as the header.
+                Flat blue, no glow. */}
             <button
               onClick={handleSave}
               disabled={saving || uploading}
               className="pressable w-full py-3.5 rounded-full text-body font-semibold text-white disabled:opacity-40"
-              style={{ background: "var(--color-blue)", boxShadow: "0 6px 20px rgba(0,122,255,0.35)" }}
+              style={{ background: "var(--color-blue)" }}
             >
               {saving ? "Saving…" : "Save Changes"}
             </button>
