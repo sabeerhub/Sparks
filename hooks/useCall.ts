@@ -175,6 +175,11 @@ export function useCall() {
     setError(message);
   }, [reset]);
 
+  // Dismiss a call error shown in the banner (CallProvider). The error
+  // otherwise persists until the next call starts (startCall clears it)
+  // — it must be dismissible so it never blocks the screen forever.
+  const clearError = useCallback(() => setError(null), []);
+
   const clearConnectingTimeout = useCallback(() => {
     if (connectingTimeoutRef.current) clearTimeout(connectingTimeoutRef.current);
     connectingTimeoutRef.current = null;
@@ -421,11 +426,25 @@ export function useCall() {
       // Setup itself failed (initiateCall / subscribe / peer
       // connection). If a call row was already created, end it so the
       // other side is not left ringing, then show the error.
+      // Show the REAL reason, not a generic mic message: a server
+      // refusal (rate limit, no Spark, blocked) throws its plain-words
+      // message from initiateCall/authorize, and the user needs to see
+      // that reason — "check microphone/camera permissions" would be
+      // wrong and misleading when the real cause is the rate limit.
+      // The old hardcoded message hid the real cause and, combined
+      // with the call screen vanishing on idle, the user saw the call
+      // end with no explanation at all ("getting back soon, no
+      // ringing"). The error is now surfaced by the CallProvider
+      // banner, so the message here must be the true one.
       console.error("[useCall] startCall failed", err);
       if (call) {
         try { await endCall(call.id); } catch { /* best effort */ }
       }
-      resetWithError("Couldn't start call — check microphone/camera permissions.");
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : "Couldn't start call — check microphone/camera permissions.";
+      resetWithError(message);
     }
   }, [reset, setupPeerConnection, maybeSendOffer, startConnectingTimeout, failConnecting, resetWithError]);
 
@@ -650,5 +669,6 @@ export function useCall() {
     toggleCamera,
     switchCamera,
     toggleSpeaker,
+    clearError,
   };
 }

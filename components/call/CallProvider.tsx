@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { X } from "lucide-react";
 import { useCall } from "@/hooks/useCall";
 import { subscribeToIncomingCalls } from "@/services/call-service";
 import { CallScreen } from "@/components/call/CallScreen";
@@ -128,6 +129,37 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
         onSwitchCamera={call.switchCamera}
         onToggleSpeaker={call.toggleSpeaker}
       />
+      {/* Call error banner — the reason a call ended must be VISIBLE.
+          Before this, a failed call vanished silently: resetWithError
+          sets phase to "idle", and CallScreen returns null on idle, so
+          the error was stored in state but never rendered anywhere.
+          The user saw the call screen close and return to the chat
+          ("getting back soon, no ringing") with zero explanation.
+          Now the real reason stays on screen (dismissible) until the
+          next call or until dismissed, on any screen — CallProvider
+          wraps the whole app. Standard sizes only (body 17 text,
+          20px icon). */}
+      {call.error && (
+        <div
+          className="fixed left-4 right-4 z-[90] flex items-center gap-3 rounded-2xl px-4 py-3"
+          style={{
+            bottom: "max(96px, calc(env(safe-area-inset-bottom, 0px) + 96px))",
+            background: "#1D1D1F",
+            boxShadow: "0 8px 24px rgba(0,0,0,0.25)",
+          }}
+          role="alert"
+        >
+          <p className="flex-1 text-white text-body">{call.error}</p>
+          <button
+            onClick={call.clearError}
+            aria-label="Dismiss"
+            className="flex-shrink-0 w-8 h-8 rounded-full flex items-center justify-center active:scale-95 transition-transform duration-200"
+            style={{ background: "rgba(255,255,255,0.16)" }}
+          >
+            <X size={20} color="white" strokeWidth={2} />
+          </button>
+        </div>
+      )}
     </CallContext.Provider>
   );
 }
