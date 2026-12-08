@@ -18,7 +18,7 @@
  *
  * TYPE SCALE — calm and standard, one size per job: name 22/700,
  * tick 18 (0.82x the name, inline, vertically centred — the global
- * standard), username 15, stat number 20/700, stat label 14, bio
+ * standard), username 15, stat number 22/800, stat label 15, bio
  * 15 system font, link 15. No 12px micro-text, no oversized
  * headings. Vertical spacing is tight on purpose — the page reads
  * as one profile, not blocks floating in white space.
@@ -152,7 +152,7 @@ export function ProfileHeader({
               at y=479 (gap 103px); TikTok's name font there is
               ~73px (52px cap height / 0.716), so 103/73 = 1.42x
               the name size; 1.42 x Sparks' 22px name = 31px.
-              Number 20 bold on top, label 14 grey below, one
+              Number 22 extra-bold (800) on top, label 15 grey below, one
               exact 2px gap between number and label in every
               group, and one even 20px gap between the three
               groups. Order is Sparkers, Spark Count, Days — left
@@ -160,31 +160,34 @@ export function ProfileHeader({
               (justify-start) — each group only as wide as its own
               content. Labels never wrap. Spark Count is null when
               the viewer may not see it: the row just shows the
-              other two. */}
+              other two. The numbers (22px) now match the name
+              (22px) — the owner asked for bigger stats but reduced
+              the jump by half, so they stay prominent without
+              overtaking the name. */}
           <div className="flex items-start gap-5 justify-start" style={{ marginTop: 31 }}>
             <div className="flex flex-col gap-[2px]">
-              <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 20, lineHeight: "26px" }}>
+              <span className="font-extrabold" style={{ color: "var(--color-black)", fontSize: 22, lineHeight: "28px" }}>
                 {formatStatCount(stats.connections)}
               </span>
-              <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 14, lineHeight: "20px" }}>
+              <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 15, lineHeight: "20px" }}>
                 Sparkers
               </span>
             </div>
             {stats.sparks !== null && (
               <div className="flex flex-col gap-[2px]">
-                <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 20, lineHeight: "26px" }}>
+                <span className="font-extrabold" style={{ color: "var(--color-black)", fontSize: 22, lineHeight: "28px" }}>
                   {formatStatCount(stats.sparks)}
                 </span>
-                <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 14, lineHeight: "20px" }}>
+                <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 15, lineHeight: "20px" }}>
                   Spark Count
                 </span>
               </div>
             )}
             <div className="flex flex-col gap-[2px]">
-              <span className="font-bold" style={{ color: "var(--color-black)", fontSize: 20, lineHeight: "26px" }}>
+              <span className="font-extrabold" style={{ color: "var(--color-black)", fontSize: 22, lineHeight: "28px" }}>
                 {formatStatCount(stats.days)}
               </span>
-              <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 14, lineHeight: "20px" }}>
+              <span className="whitespace-nowrap" style={{ color: "var(--color-gray-1)", fontSize: 15, lineHeight: "20px" }}>
                 Days
               </span>
             </div>
@@ -193,8 +196,11 @@ export function ProfileHeader({
 
         {/* Avatar — 96px, plain ring (solid blue for Premium,
             hairline otherwise). No online dot here: the + badge owns
-            the bottom-right corner on the owner's own avatar. */}
-        <div className="relative flex-shrink-0">
+            the bottom-right corner on the owner's own avatar.
+            Nudged 8px right (owner: "profile pic should be right
+            a little bit") — marginRight -8 pulls it toward the
+            right edge; size stays 96px. */}
+        <div className="relative flex-shrink-0" style={{ marginRight: -8 }}>
           <div
             className="rounded-full p-[3px]"
             style={{
