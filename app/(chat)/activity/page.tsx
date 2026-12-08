@@ -2,11 +2,21 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
-import { MessageCircle, UserPlus, BadgeCheck, AtSign, Trash2, X } from "lucide-react";
+import {
+  MessageCircle,
+  UserPlus,
+  BadgeCheck,
+  AtSign,
+  ShieldCheck,
+  AlertTriangle,
+  Flag,
+  Scale,
+  User,
+  X,
+} from "lucide-react";
 import { StatusBar } from "@/components/layout/StatusBar";
 import { BottomNav } from "@/components/layout/BottomNav";
 import { Avatar } from "@/components/ui/Avatar";
-import { EmptyState } from "@/components/ui/EmptyState";
 import {
   getIncomingRequests,
   getOutgoingRequests,
@@ -39,26 +49,40 @@ function RowSkeleton() {
   );
 }
 
+/**
+ * One neutral treatment for every notification type: a grey circle with
+ * a single ink line icon. The old page gave each type its own coloured
+ * tint (blue, green, orange) — a rainbow that made the list look busy.
+ * The icon differs; the colour never does.
+ */
 function NotificationIcon({ type }: { type: AppNotification["type"] }) {
-  const wrap = (bg: string, children: React.ReactNode) => (
-    <div className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0" style={{ background: bg }}>
-      {children}
+  const icon = (() => {
+    switch (type) {
+      case "message": return <MessageCircle size={19} strokeWidth={1.8} />;
+      case "spark_request": return <UserPlus size={19} strokeWidth={1.8} />;
+      case "spark_accepted": return <BadgeCheck size={19} strokeWidth={1.8} />;
+      case "mention": return <AtSign size={19} strokeWidth={1.8} />;
+      case "verification": return <ShieldCheck size={19} strokeWidth={1.8} />;
+      case "warning": return <AlertTriangle size={19} strokeWidth={1.8} />;
+      case "report_update": return <Flag size={19} strokeWidth={1.8} />;
+      case "verification_update": return <BadgeCheck size={19} strokeWidth={1.8} />;
+      case "appeal_update": return <Scale size={19} strokeWidth={1.8} />;
+      case "account_status": return <User size={19} strokeWidth={1.8} />;
+    }
+  })();
+  return (
+    <div
+      className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0"
+      style={{ background: "var(--color-gray-2)", color: "var(--color-black)" }}
+    >
+      {icon}
     </div>
   );
-  switch (type) {
-    case "message": return wrap("rgba(0,122,255,0.12)", <MessageCircle size={19} color="var(--color-blue)" strokeWidth={1.8} />);
-    case "spark_request": return wrap("rgba(0,122,255,0.12)", <UserPlus size={19} color="var(--color-blue)" strokeWidth={1.8} />);
-    case "spark_accepted": return wrap("rgba(52,199,89,0.12)", <BadgeCheck size={19} color="var(--color-green)" />);
-    case "mention": return wrap("rgba(255,149,0,0.12)", <AtSign size={19} color="var(--color-orange)" strokeWidth={1.8} />);
-  }
 }
 
 function NotificationRow({ n, onOpen, onDelete }: { n: AppNotification; onOpen: () => void; onDelete: () => void }) {
   return (
-    <div
-      className="glass-row flex items-center gap-3 px-4 py-4"
-      style={{ background: n.is_read ? "transparent" : "rgba(0,122,255,0.05)" }}
-    >
+    <div className="flex items-center gap-3 px-4 py-4">
       <button onClick={onOpen} className="flex items-center gap-3 flex-1 min-w-0 text-left">
         <NotificationIcon type={n.type} />
         <div className="flex-1 min-w-0">
@@ -68,7 +92,7 @@ function NotificationRow({ n, onOpen, onDelete }: { n: AppNotification; onOpen: 
         </div>
         {!n.is_read && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: "var(--color-blue)" }} />}
       </button>
-      <button onClick={onDelete} aria-label="Delete notification" className="p-1.5 flex-shrink-0">
+      <button onClick={onDelete} aria-label="Delete notification" className="p-2 -mr-1 flex-shrink-0">
         <X size={16} color="var(--color-gray-1)" strokeWidth={2} />
       </button>
     </div>
@@ -81,7 +105,7 @@ function IncomingRow({ request, onRespond }: { request: SparkRequestWithProfile;
 
   return (
     <div className="flex items-center gap-3 px-4 py-4">
-      <Avatar name={request.profile.full_name} src={request.profile.avatar_url} size={52} online={request.profile.is_online} />
+      <Avatar name={request.profile.full_name} src={request.profile.avatar_url} size={48} online={request.profile.is_online} />
       <div className="flex-1 min-w-0">
         <p className="font-semibold text-body truncate">{request.profile.full_name}</p>
         <p className="text-caption truncate" style={{ color: "var(--color-gray-1)" }}>@{request.profile.username}</p>
@@ -93,15 +117,15 @@ function IncomingRow({ request, onRespond }: { request: SparkRequestWithProfile;
         <button
           onClick={() => handle(false)}
           disabled={loading}
-          className="glass pressable px-4 py-2 rounded-full text-caption font-medium"
-          style={{ color: "var(--color-gray-1)" }}
+          className="pressable px-4 py-2.5 rounded-full text-body font-medium"
+          style={{ background: "var(--color-gray-2)", color: "var(--color-black)" }}
         >
           Decline
         </button>
         <button
           onClick={() => handle(true)}
           disabled={loading}
-          className="pressable px-4 py-2 rounded-full text-caption font-semibold text-white"
+          className="pressable px-4 py-2.5 rounded-full text-body font-semibold text-white"
           style={{ background: "var(--color-blue)" }}
         >
           {loading ? "…" : "Accept"}
@@ -127,6 +151,19 @@ function OutgoingRow({ request }: { request: SparkRequestWithProfile }) {
   );
 }
 
+/**
+ * Calm empty state: two short lines, no card, no logo, no illustration.
+ * The old page showed a frosted glass card with the animated wordmark.
+ */
+function PlainEmptyState({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <div className="flex flex-col items-center px-8 pt-20 pb-8 text-center">
+      <p className="text-body font-semibold mb-1">{title}</p>
+      <p className="text-body" style={{ color: "var(--color-gray-1)" }}>{subtitle}</p>
+    </div>
+  );
+}
+
 export default function ActivityPage() {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("notifications");
@@ -137,15 +174,20 @@ export default function ActivityPage() {
 
   const load = useCallback(async () => {
     setLoading(true);
-    const [notifs, inc, out] = await Promise.all([
-      fetchNotifications(),
-      getIncomingRequests(),
-      getOutgoingRequests(),
-    ]);
-    setNotifications(notifs);
-    setIncoming(inc);
-    setOutgoing(out);
-    setLoading(false);
+    try {
+      const [notifs, inc, out] = await Promise.all([
+        fetchNotifications(),
+        getIncomingRequests(),
+        getOutgoingRequests(),
+      ]);
+      setNotifications(notifs);
+      setIncoming(inc);
+      setOutgoing(out);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
   useEffect(() => { load(); }, [load]);
@@ -199,109 +241,98 @@ export default function ActivityPage() {
   const unreadCount = notifications.filter((n) => !n.is_read).length;
 
   return (
-    <div className="app-surface h-full w-full">
+    <div className="h-full w-full" style={{ background: "var(--color-background)" }}>
       <div className="flex flex-col h-full">
         <StatusBar />
-        <div className="frosted-header px-4 pt-4 pb-3">
+        <div className="px-4 pt-4 pb-3" style={{ borderBottom: "1px solid var(--hairline)" }}>
           <div className="mx-auto w-full max-w-[720px]">
-          <div className="flex items-center justify-between mb-4">
-            <h1 className="text-title font-bold">Activity</h1>
-            {tab === "notifications" && notifications.length > 0 && (
-              <div className="flex items-center gap-3">
-                {unreadCount > 0 && (
-                  <button onClick={handleMarkAllRead} className="pressable text-caption font-semibold" style={{ color: "var(--color-blue)" }}>
-                    Mark all read
-                  </button>
-                )}
-                <button onClick={handleClearAll} className="pressable text-caption font-semibold" style={{ color: "var(--color-red)" }}>
-                  Clear all
-                </button>
-              </div>
-            )}
-          </div>
-          <div className="glass flex gap-1 overflow-x-auto rounded-full p-1">
-            {([
-              { key: "notifications" as Tab, label: "Notifications", count: unreadCount },
-              { key: "incoming" as Tab, label: "Received", count: incoming.length },
-              { key: "outgoing" as Tab, label: "Sent", count: outgoing.length },
-            ]).map(({ key, label, count }) => {
-              const active = tab === key;
-              return (
-                <button
-                  key={key}
-                  onClick={() => setTab(key)}
-                  className="pressable flex items-center gap-1.5 px-4 py-1.5 rounded-full text-body font-medium transition-all flex-shrink-0"
-                  style={active ? { background: "var(--color-surface)", color: "var(--color-black)", boxShadow: "0 1px 4px rgba(0,0,0,0.12)" } : { background: "transparent", color: "var(--color-gray-1)" }}
-                >
-                  {label}
-                  {count > 0 && (
-                    <span className="text-caption font-bold px-1.5 py-0.5 rounded-full min-w-[18px] text-center" style={{ background: active ? "var(--color-blue)" : "var(--color-gray-3)", color: active ? "#fff" : "var(--color-gray-1)" }}>
-                      {count}
-                    </span>
+            <div className="flex items-center justify-between mb-4">
+              <h1 className="text-title font-bold">Activity</h1>
+              {tab === "notifications" && notifications.length > 0 && (
+                <div className="flex items-center gap-4">
+                  {unreadCount > 0 && (
+                    <button onClick={handleMarkAllRead} className="pressable text-body font-medium" style={{ color: "var(--color-blue)" }}>
+                      Mark all read
+                    </button>
                   )}
-                </button>
-              );
-            })}
-          </div>
+                  <button onClick={handleClearAll} className="pressable text-body font-medium" style={{ color: "var(--color-gray-1)" }}>
+                    Clear all
+                  </button>
+                </div>
+              )}
+            </div>
+            <div className="flex gap-1 rounded-full p-1" style={{ background: "var(--color-gray-2)" }}>
+              {([
+                { key: "notifications" as Tab, label: "Notifications", count: unreadCount },
+                { key: "incoming" as Tab, label: "Received", count: incoming.length },
+                { key: "outgoing" as Tab, label: "Sent", count: outgoing.length },
+              ]).map(({ key, label, count }) => {
+                const active = tab === key;
+                return (
+                  <button
+                    key={key}
+                    onClick={() => setTab(key)}
+                    className="pressable flex flex-1 items-center justify-center gap-1.5 px-3 py-2 rounded-full text-body font-medium flex-shrink-0"
+                    style={active ? { background: "var(--color-surface)", color: "var(--color-black)", boxShadow: "var(--shadow-sm)" } : { background: "transparent", color: "var(--color-gray-1)" }}
+                  >
+                    {label}
+                    {count > 0 && (
+                      <span className="text-caption font-semibold">{count}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         </div>
 
-        <div className="flex-1 overflow-y-auto px-4 pt-4 pb-24">
+        <div className="flex-1 overflow-y-auto px-4 pt-2 pb-24">
           <div className="mx-auto w-full max-w-[720px]">
-          {loading && (
-            <div className="glass-card rounded-[24px] overflow-hidden">
-              <RowSkeleton /><RowSkeleton /><RowSkeleton />
-            </div>
-          )}
+            {loading && (
+              <div>
+                <RowSkeleton /><RowSkeleton /><RowSkeleton />
+              </div>
+            )}
 
-          {!loading && tab === "notifications" && (
-            notifications.length === 0
-              // v1.9.0 — honest about what creates a notification:
-              // missed calls and new messages (server triggers). Spark
-              // requests do not create one yet, so the old copy
-              // ("Spark requests will appear here") over-promised.
-              ? <EmptyState title="No notifications yet" subtitle="Missed calls and new messages create a notification here. Nothing has arrived yet." />
-              : (
-                <div className="glass-card rounded-[24px] overflow-hidden">
-                  {notifications.map((n, i) => (
-                    <div key={n.id}>
-                      {i > 0 && <div className="mx-4" style={{ height: 1, background: "var(--color-gray-2)" }} />}
-                      <NotificationRow n={n} onOpen={() => handleOpenNotification(n)} onDelete={() => handleDeleteNotification(n.id)} />
-                    </div>
-                  ))}
-                </div>
-              )
-          )}
+            {!loading && tab === "notifications" && (
+              notifications.length === 0
+                // v1.9.0 — honest about what creates a notification:
+                // missed calls and new messages (server triggers). Spark
+                // requests do not create one yet, so the old copy
+                // ("Spark requests will appear here") over-promised.
+                ? <PlainEmptyState title="No notifications yet" subtitle="Missed calls and new messages will show up here." />
+                : (
+                  <div className="divide-y divide-[var(--hairline)]">
+                    {notifications.map((n) => (
+                      <NotificationRow key={n.id} n={n} onOpen={() => handleOpenNotification(n)} onDelete={() => handleDeleteNotification(n.id)} />
+                    ))}
+                  </div>
+                )
+            )}
 
-          {!loading && tab === "incoming" && (
-            incoming.length === 0
-              ? <EmptyState wordmark title="No spark requests" subtitle="When someone sends you a Spark Request, it will appear here." />
-              : (
-                <div className="glass-card rounded-[24px] overflow-hidden">
-                  {incoming.map((r, i) => (
-                    <div key={r.id}>
-                      {i > 0 && <div className="mx-4" style={{ height: 1, background: "var(--color-gray-2)" }} />}
-                      <IncomingRow request={r} onRespond={handleRespond} />
-                    </div>
-                  ))}
-                </div>
-              )
-          )}
+            {!loading && tab === "incoming" && (
+              incoming.length === 0
+                ? <PlainEmptyState title="No spark requests" subtitle="New requests will show up here." />
+                : (
+                  <div className="divide-y divide-[var(--hairline)]">
+                    {incoming.map((r) => (
+                      <IncomingRow key={r.id} request={r} onRespond={handleRespond} />
+                    ))}
+                  </div>
+                )
+            )}
 
-          {!loading && tab === "outgoing" && (
-            outgoing.length === 0
-              ? <EmptyState wordmark title="No pending requests" subtitle="Requests you've sent that haven't been accepted yet will appear here." />
-              : (
-                <div className="glass-card rounded-[24px] overflow-hidden">
-                  {outgoing.map((r, i) => (
-                    <div key={r.id}>
-                      {i > 0 && <div className="mx-4" style={{ height: 1, background: "var(--color-gray-2)" }} />}
-                      <OutgoingRow request={r} />
-                    </div>
-                  ))}
-                </div>
-              )
-          )}
+            {!loading && tab === "outgoing" && (
+              outgoing.length === 0
+                ? <PlainEmptyState title="No pending requests" subtitle="Requests you send will show up here." />
+                : (
+                  <div className="divide-y divide-[var(--hairline)]">
+                    {outgoing.map((r) => (
+                      <OutgoingRow key={r.id} request={r} />
+                    ))}
+                  </div>
+                )
+            )}
           </div>
         </div>
 
