@@ -146,25 +146,25 @@ export function ProfileHeader({
           {/* Stats — in the left column, beside the avatar, like
               TikTok. Never below the whole avatar row: that left
               a ~85px empty band under @username. The gap from
-              @username to the stats is 31px — MEASURED from the
-              TikTok sample, not guessed: in the 720px sample the
-              username ends at y=375 and the stats numbers start
-              at y=479 (gap 103px); TikTok's name font there is
-              ~73px (52px cap height / 0.716), so 103/73 = 1.42x
-              the name size; 1.42 x Sparks' 22px name = 31px.
-              Number 22 extra-bold (800) on top, label 15 grey below, one
-              exact 2px gap between number and label in every
-              group, and one even 20px gap between the three
-              groups. Order is Sparkers, Spark Count, Days — left
-              to right. Row is compact and left-aligned
-              (justify-start) — each group only as wide as its own
-              content. Labels never wrap. Spark Count is null when
-              the viewer may not see it: the row just shows the
-              other two. The numbers (22px) now match the name
-              (22px) — the owner asked for bigger stats but reduced
-              the jump by half, so they stay prominent without
-              overtaking the name. */}
-          <div className="flex items-start gap-5 justify-start" style={{ marginTop: 31 }}>
+              @username to the stats is 8px — the SAME as the gap
+              from the stats to the bio (8px), so the two gaps are
+              even: username → 8px → stats → 8px → bio. The owner
+              asked for this directly ("lift the stats up, same gap
+              between username and bio") — it replaces the earlier
+              31px value that was measured from the TikTok sample;
+              even gaps is what he wants. Number 22 extra-bold
+              (800) on top, label 15 grey below, one exact 2px gap
+              between number and label in every group, and one even
+              20px gap between the three groups. Order is Sparkers,
+              Spark Count, Days — left to right. Row is compact and
+              left-aligned (justify-start) — each group only as wide
+              as its own content. Labels never wrap. Spark Count is
+              null when the viewer may not see it: the row just
+              shows the other two. The numbers (22px) now match the
+              name (22px) — the owner asked for bigger stats but
+              reduced the jump by half, so they stay prominent
+              without overtaking the name. */}
+          <div className="flex items-start gap-5 justify-start" style={{ marginTop: 8 }}>
             <div className="flex flex-col gap-[2px]">
               <span className="font-extrabold" style={{ color: "var(--color-black)", fontSize: 22, lineHeight: "28px" }}>
                 {formatStatCount(stats.connections)}
