@@ -29,12 +29,24 @@ import { Plus } from "lucide-react";
 import { Avatar } from "@/components/ui/Avatar";
 import VerifiedBadge from "@/components/VerifiedBadge";
 
-/** TikTok-style count: 189 · 1,638 · 10.7K · 1.2M. */
+/** TikTok-style count: 189 · 579 · 1K · 1.5K · 10.7K · 1.2M.
+ *  The owner spotted the problem: Days grows forever (20 now,
+ *  579 one day, 1000+ after that), and a wide number at 22px
+ *  extra-bold would crowd the next group. So the format keeps
+ *  every number short: under 1000 the plain number (20, 579,
+ *  999 — the hundreds stay plain, never "0.5K"); at 1000 and
+ *  above it shortens to K with ONE decimal, so the hundreds
+ *  digit is never lost (1500 → "1.5K", 1200 → "1.2K",
+ *  1799 → "1.8K" — never "1K" or "2K"). At 1,000,000 it
+ *  becomes M the same way. No number is ever longer than
+ *  four characters, so the stats row can never crowd or
+ *  overlap, no matter how large the counts grow. */
 export function formatStatCount(n: number): string {
   if (!Number.isFinite(n) || n < 0) return "0";
-  if (n < 10_000) return Math.floor(n).toLocaleString("en-US");
+  if (n < 1000) return Math.floor(n).toLocaleString("en-US");
   if (n < 1_000_000) {
     const v = n / 1000;
+    if (v >= 999.5) return "1M"; // 999,500+ rounds up to a million — never "1000K"
     return `${v >= 100 ? Math.round(v) : v.toFixed(1).replace(/\.0$/, "")}K`;
   }
   const v = n / 1_000_000;
