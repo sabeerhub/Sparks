@@ -8,13 +8,26 @@
  *
  * Handshake to avoid a lost-offer race (Realtime broadcast channels don't
  * replay messages to late subscribers):
- *   1. Caller creates the call row, gets local media, creates the peer
- *      connection, subscribes to the signaling channel, and waits.
+ *   1. Caller creates the call row, subscribes to the signaling channel,
+ *      creates the peer connection, and waits. Getting the microphone is
+ *      deliberately NOT on this critical path: a caller with no mic
+ *      used to throw inside getLocalMedia before ever subscribing, so
+ *      no offer was ever sent and the callee sat on "Connecting..."
+ *      forever. Now the handshake starts first; if the mic then fails,
+ *      the call is ended cleanly (the other side is told) and a plain
+ *      error is shown.
  *   2. Callee sees the incoming call, taps Accept: gets local media,
  *      creates the peer connection, subscribes to the signaling channel,
  *      marks the call accepted in the DB, then broadcasts "ready".
- *   3. Caller (already listening) receives "ready", creates the SDP offer,
- *      and sends it. From here it's the standard offer/answer/ICE dance.
+ *   3. Caller (already listening) receives "ready", creates the SDP offer
+ *      once local media is ready, and sends it. From here it's the
+ *      standard offer/answer/ICE dance.
+ *
+ * Two safety nets so a call can never hang forever:
+ *   - A connecting timeout (~25s): if the peer connection never reaches
+ *     "connected", the call ends with a plain error on both sides.
+ *   - No error is ever set before reset(): reset() wipes the error, so
+ *     every failure path sets it AFTER reset (see resetWithError).
  *
  * Media never touches Supabase — only the SDP/ICE signaling messages do,
  * via the `call_signals` table (migration 0049): each message is a row
@@ -51,6 +64,13 @@ import {
 export type CallPhase = "idle" | "outgoing-ringing" | "incoming-ringing" | "connecting" | "active" | "ended";
 
 const RING_TIMEOUT_MS = 45_000;
+
+// Connecting timeout: once a side is waiting for the media path
+// (caller got "ready", callee sent "ready"), the peer connection has
+// ~25s to reach "connected". Offer/answer/ICE normally takes a second
+// or two; if it never completes, the call ends with a plain error
+// instead of sitting on "Connecting..." forever.
+const CONNECT_TIMEOUT_MS = 25_000;
 
 // Reconnect policy (v1.6.0): a mobile network wobble must never end a
 // call by itself. 15s of grace with up to 3 ICE restarts a few seconds
@@ -93,9 +113,21 @@ export function useCall() {
   const iceRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const iceRestartCountRef = useRef(0);
   const ringEnabledRef = useRef(true);
+  const connectingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Offer gating (caller side): the offer is only created once BOTH
+  // the callee's "ready" arrived AND local media is ready. Creating
+  // the offer before the tracks exist would leave the caller's audio
+  // out of the negotiation, so a slow permission prompt defers the
+  // offer instead of sending a track-less one.
+  const readyReceivedRef = useRef(false);
+  const offerSentRef = useRef(false);
 
   const cleanup = useCallback(() => {
     if (ringTimeoutRef.current) clearTimeout(ringTimeoutRef.current);
+    if (connectingTimeoutRef.current) clearTimeout(connectingTimeoutRef.current);
+    connectingTimeoutRef.current = null;
+    readyReceivedRef.current = false;
+    offerSentRef.current = false;
     if (durationIntervalRef.current) clearInterval(durationIntervalRef.current);
     if (reconnectTimerRef.current) clearTimeout(reconnectTimerRef.current);
     reconnectTimerRef.current = null;
@@ -132,15 +164,78 @@ export function useCall() {
     setError(null);
   }, [cleanup]);
 
+  // reset() wipes the error (setError(null) above) — so an error must
+  // ALWAYS be set after reset(), never before it. Every failure path
+  // below uses this helper instead of calling setError + reset in
+  // either order. This was the silent-vanish bug: the old catches did
+  // setError(...) then reset(), and the user saw nothing.
+  const resetWithError = useCallback((message: string) => {
+    reset();
+    setError(message);
+  }, [reset]);
+
+  const clearConnectingTimeout = useCallback(() => {
+    if (connectingTimeoutRef.current) clearTimeout(connectingTimeoutRef.current);
+    connectingTimeoutRef.current = null;
+  }, []);
+
+  // End a call that never connected, with a plain error the user can
+  // actually see. Guards: if the call already connected, or the call
+  // was already torn down (pc gone — e.g. the user hung up while an
+  // end was in flight), this is a no-op.
+  const failConnecting = useCallback(async (callId: string) => {
+    const pc = pcRef.current;
+    if (!pc || pc.connectionState === "connected") return;
+    clearConnectingTimeout();
+    // Best effort — the call may already be over, in which case the
+    // server refuses the update and nothing happens.
+    try { await endCall(callId); } catch { /* already over */ }
+    if (!pcRef.current) return;
+    resetWithError("Couldn't connect — check your connection and try again.");
+  }, [clearConnectingTimeout, resetWithError]);
+
+  const startConnectingTimeout = useCallback((callId: string) => {
+    clearConnectingTimeout();
+    connectingTimeoutRef.current = setTimeout(() => {
+      connectingTimeoutRef.current = null;
+      void failConnecting(callId);
+    }, CONNECT_TIMEOUT_MS);
+  }, [clearConnectingTimeout, failConnecting]);
+
+  // Caller side: create and send the SDP offer — but only once the
+  // callee's "ready" has arrived AND local media is ready. Called
+  // from onReady and again after getLocalMedia succeeds, so whichever
+  // of the two lands last triggers the offer. A failure here is fatal
+  // to the handshake: the call ends with a visible error instead of
+  // hanging on "Connecting...".
+  const maybeSendOffer = useCallback(async (callId: string) => {
+    if (!readyReceivedRef.current || offerSentRef.current) return;
+    const pc = pcRef.current;
+    if (!pc || !localStreamRef.current) return;
+    offerSentRef.current = true;
+    try {
+      const offer = await pc.createOffer();
+      await pc.setLocalDescription(offer);
+      await sendOffer(callId, offer);
+    } catch (err) {
+      console.error("[useCall] failed to create/send offer", err);
+      void failConnecting(callId);
+    }
+  }, [failConnecting]);
+
   const setupPeerConnection = useCallback((callId: string) => {
     const pc = createPeerConnection();
 
     pc.onicecandidate = (event) => {
-      // A refused/dropped candidate is harmless — the peer
-      // connection's own state machine decides; the signal RPC
-      // refuses only when the call is over or the sender is not a
-      // participant, in which case there is no peer to reach.
-      if (event.candidate) sendIceCandidate(callId, event.candidate.toJSON()).catch(() => undefined);
+      // A refused/dropped candidate is logged, not silently swallowed —
+      // but it never ends the call by itself: one lost candidate is
+      // harmless (the peer connection keeps gathering others), and a
+      // refusal is expected when the call already ended.
+      if (event.candidate) {
+        sendIceCandidate(callId, event.candidate.toJSON()).catch((err) =>
+          console.error("[useCall] sendIceCandidate failed", err)
+        );
+      }
     };
 
     pc.ontrack = (event) => {
@@ -154,6 +249,8 @@ export function useCall() {
         if (iceRestartTimerRef.current) clearTimeout(iceRestartTimerRef.current);
         iceRestartTimerRef.current = null;
         iceRestartCountRef.current = 0;
+        // The media path is up — the connecting timeout no longer applies.
+        clearConnectingTimeout();
         stopRingtone();
         setReconnecting(false);
         setPhase("active");
@@ -203,8 +300,7 @@ export function useCall() {
           if (iceRestartTimerRef.current) clearTimeout(iceRestartTimerRef.current);
           iceRestartTimerRef.current = null;
           if (pcRef.current?.connectionState !== "connected") {
-            setError("Call connection lost.");
-            reset();
+            resetWithError("Call connection lost.");
           }
         }, RECONNECT_GRACE_MS);
       }
@@ -212,7 +308,7 @@ export function useCall() {
 
     pcRef.current = pc;
     return pc;
-  }, [reset]);
+  }, [reset, resetWithError, clearConnectingTimeout]);
 
   const startDurationTimer = useCallback(() => {
     durationIntervalRef.current = setInterval(() => {
@@ -226,60 +322,106 @@ export function useCall() {
     setPhase("outgoing-ringing");
     startRingtone();
 
+    let call: CallRow | null = null;
     try {
-      const call = await initiateCall(calleeId, type);
+      call = await initiateCall(calleeId, type);
       setCallId(call.id);
+      const callId = call.id;
 
-      const stream = await getLocalMedia(type);
-      localStreamRef.current = stream;
-      setLocalStream(stream);
-
-      const channel = await subscribeToCallSignaling(call.id, {
+      // 1. Signalling + peer connection FIRST. The old order asked for
+      // the microphone here, and a caller with no mic threw before
+      // ever subscribing — so no offer was ever sent and the callee
+      // sat on "Connecting..." forever. The handshake must start even
+      // if the mic is missing.
+      const channel = await subscribeToCallSignaling(callId, {
         onAnswer: async (sdp) => {
           const pc = pcRef.current;
           if (!pc) return;
-          await pc.setRemoteDescription(sdp);
-          for (const c of pendingIceRef.current) await pc.addIceCandidate(c);
-          pendingIceRef.current = [];
+          try {
+            await pc.setRemoteDescription(sdp);
+            for (const c of pendingIceRef.current) {
+              try { await pc.addIceCandidate(c); } catch (e) {
+                console.error("[useCall] dropping pending ICE candidate", e);
+              }
+            }
+            pendingIceRef.current = [];
+          } catch (err) {
+            console.error("[useCall] failed to apply answer", err);
+            void failConnecting(callId);
+          }
         },
         onIceCandidate: async (candidate) => {
           const pc = pcRef.current;
-          if (pc?.remoteDescription) await pc.addIceCandidate(candidate);
-          else pendingIceRef.current.push(candidate);
+          if (!pc) return;
+          if (pc.remoteDescription) {
+            try { await pc.addIceCandidate(candidate); } catch (e) {
+              console.error("[useCall] dropping ICE candidate", e);
+            }
+          } else pendingIceRef.current.push(candidate);
         },
         onReady: async () => {
           const pc = pcRef.current;
           if (!pc) return;
+          // The callee has answered — the "no answer" timeout no
+          // longer applies.
+          if (ringTimeoutRef.current) {
+            clearTimeout(ringTimeoutRef.current);
+            ringTimeoutRef.current = null;
+          }
+          readyReceivedRef.current = true;
           stopRingtone();
           setPhase("connecting");
-          const offer = await pc.createOffer();
-          await pc.setLocalDescription(offer);
-          // Best-effort: if the call ended between creating the offer
-          // and sending it, the signal is refused and dropped.
-          sendOffer(call.id, offer).catch(() => undefined);
+          startConnectingTimeout(callId);
+          // The offer goes out now if media is ready, or as soon as
+          // it is (see maybeSendOffer).
+          await maybeSendOffer(callId);
         },
         onHangup: () => reset(),
       });
       channelRef.current = channel;
 
-      const pc = setupPeerConnection(call.id);
-      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      const pc = setupPeerConnection(callId);
 
-      statusUnsubRef.current = subscribeToCallStatus(call.id, (updated) => {
-        if (updated.status === "declined") { setError("Call declined."); reset(); }
+      statusUnsubRef.current = subscribeToCallStatus(callId, (updated) => {
+        if (updated.status === "declined") resetWithError("Call declined.");
         if (updated.status === "ended") reset();
       });
 
-      ringTimeoutRef.current = setTimeout(async () => {
-        await markCallMissed(call.id);
-        setError("No answer.");
-        reset();
+      ringTimeoutRef.current = setTimeout(() => {
+        void (async () => {
+          await markCallMissed(callId);
+          resetWithError("No answer.");
+        })();
       }, RING_TIMEOUT_MS);
-    } catch {
-      setError("Couldn't start call — check microphone/camera permissions.");
-      reset();
+
+      // 2. Microphone — best-effort, NOT on the critical path. If it
+      // fails, end the call on the server so the other side is not
+      // left ringing, and show a plain error instead of vanishing.
+      try {
+        const stream = await getLocalMedia(type);
+        localStreamRef.current = stream;
+        setLocalStream(stream);
+        stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+        // The callee may already have answered while the permission
+        // prompt was open — if so, send the offer now.
+        await maybeSendOffer(callId);
+      } catch (mediaErr) {
+        console.error("[useCall] getLocalMedia failed in startCall — ending the call", mediaErr);
+        try { await endCall(callId); } catch { /* best effort */ }
+        resetWithError("Couldn't start call — no microphone found.");
+        return;
+      }
+    } catch (err) {
+      // Setup itself failed (initiateCall / subscribe / peer
+      // connection). If a call row was already created, end it so the
+      // other side is not left ringing, then show the error.
+      console.error("[useCall] startCall failed", err);
+      if (call) {
+        try { await endCall(call.id); } catch { /* best effort */ }
+      }
+      resetWithError("Couldn't start call — check microphone/camera permissions.");
     }
-  }, [reset, setupPeerConnection]);
+  }, [reset, setupPeerConnection, maybeSendOffer, startConnectingTimeout, failConnecting, resetWithError]);
 
   const setIncoming = useCallback((call: CallRow, callerName: string, callerAvatar: string | null) => {
     setIncomingCall({ call, callerName, callerAvatar });
@@ -321,6 +463,14 @@ export function useCall() {
     stopRingtone();
     setPhase("connecting");
 
+    // Tracks whether the DB row was accepted: a failure before that
+    // point is a decline (so the caller hears "Call declined" instead
+    // of ringing into the void); a failure after it is an end.
+    // Media stays first here on purpose: the offer cannot arrive
+    // before we send "ready" (which happens after subscribing below),
+    // so the tracks are always added before any answer is created —
+    // no renegotiation race.
+    let accepted = false;
     try {
       const stream = await getLocalMedia(incomingCall.call.call_type);
       localStreamRef.current = stream;
@@ -330,18 +480,30 @@ export function useCall() {
         onOffer: async (sdp) => {
           const pc = pcRef.current;
           if (!pc) return;
-          await pc.setRemoteDescription(sdp);
-          for (const c of pendingIceRef.current) await pc.addIceCandidate(c);
-          pendingIceRef.current = [];
-          const answer = await pc.createAnswer();
-          await pc.setLocalDescription(answer);
-          // Best-effort, as in startCall's onReady above.
-          sendAnswer(incomingCall.call.id, answer).catch(() => undefined);
+          try {
+            await pc.setRemoteDescription(sdp);
+            for (const c of pendingIceRef.current) {
+              try { await pc.addIceCandidate(c); } catch (e) {
+                console.error("[useCall] dropping pending ICE candidate", e);
+              }
+            }
+            pendingIceRef.current = [];
+            const answer = await pc.createAnswer();
+            await pc.setLocalDescription(answer);
+            await sendAnswer(incomingCall.call.id, answer);
+          } catch (err) {
+            console.error("[useCall] failed to answer offer", err);
+            void failConnecting(incomingCall.call.id);
+          }
         },
         onIceCandidate: async (candidate) => {
           const pc = pcRef.current;
-          if (pc?.remoteDescription) await pc.addIceCandidate(candidate);
-          else pendingIceRef.current.push(candidate);
+          if (!pc) return;
+          if (pc.remoteDescription) {
+            try { await pc.addIceCandidate(candidate); } catch (e) {
+              console.error("[useCall] dropping ICE candidate", e);
+            }
+          } else pendingIceRef.current.push(candidate);
         },
         onHangup: () => reset(),
       });
@@ -351,16 +513,38 @@ export function useCall() {
       stream.getTracks().forEach((track) => pc.addTrack(track, stream));
 
       await acceptCall(incomingCall.call.id);
-      sendReady(incomingCall.call.id).catch(() => undefined);
+      accepted = true;
+      // The caller now has ~25s to get the offer/answer/ICE exchange
+      // done — if the offer never arrives, the call ends with a plain
+      // error instead of sitting on "Connecting..." forever.
+      startConnectingTimeout(incomingCall.call.id);
+      try {
+        await sendReady(incomingCall.call.id);
+      } catch (err) {
+        // The caller will never get the ready signal, so the offer
+        // will never come — fail loudly instead of hanging.
+        console.error("[useCall] sendReady failed", err);
+        throw err;
+      }
 
       statusUnsubRef.current = subscribeToCallStatus(incomingCall.call.id, (updated) => {
         if (updated.status === "ended") reset();
       });
-    } catch {
-      setError("Couldn't join call — check microphone/camera permissions.");
-      reset();
+    } catch (err) {
+      console.error("[useCall] acceptIncoming failed", err);
+      // Tell the other side too: decline if we never accepted the
+      // row (they are still ringing), end if we did.
+      try {
+        if (accepted) await endCall(incomingCall.call.id);
+        else await declineCall(incomingCall.call.id);
+      } catch { /* best effort — the call may already be over */ }
+      resetWithError(
+        accepted
+          ? "Couldn't connect — check your connection and try again."
+          : "Couldn't join call — check microphone/camera permissions."
+      );
     }
-  }, [incomingCall, reset, setupPeerConnection]);
+  }, [incomingCall, reset, setupPeerConnection, startConnectingTimeout, failConnecting, resetWithError]);
 
   const declineIncoming = useCallback(async () => {
     if (!incomingCall) return;
