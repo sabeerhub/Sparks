@@ -104,7 +104,7 @@ export function ForwardSheet({ message, onClose }: ForwardSheetProps) {
     <div className="fixed inset-0 z-50 flex items-end" onClick={onClose}>
       <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.4)" }} />
       <div
-        className="glass-strong relative w-full rounded-t-3xl px-4 pt-3 pb-8 max-w-lg mx-auto max-h-[85vh] flex flex-col"
+        className="glass-strong relative w-full rounded-t-3xl px-4 pt-3 max-w-lg mx-auto max-h-[85vh] flex flex-col pb-[max(2rem,env(safe-area-inset-bottom,0px))]"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="w-10 h-1 rounded-full mx-auto mb-4 flex-shrink-0" style={{ background: "var(--color-gray-3)" }} />
@@ -117,7 +117,7 @@ export function ForwardSheet({ message, onClose }: ForwardSheetProps) {
             >
               <Check size={26} color={sentCount > 0 ? "var(--color-green)" : "var(--color-red)"} strokeWidth={2.2} />
             </div>
-            <p className="text-title font-semibold mb-1">
+            <p className="text-xl md:text-title font-semibold mb-1">
               {sentCount > 0
                 ? `Forwarded to ${sentCount} ${sentCount === 1 ? "chat" : "chats"}`
                 : "Couldn't forward"}
@@ -138,7 +138,10 @@ export function ForwardSheet({ message, onClose }: ForwardSheetProps) {
         ) : (
           <>
             <div className="flex items-center justify-between mb-1 flex-shrink-0">
-              <h2 className="text-title font-semibold">Forward to…</h2>
+              {/* Phone sheet title is 20px (section heading) — the 28px
+                  screen title was oversized for a bottom sheet on a
+                  phone. Desktop keeps the 28px title. */}
+              <h2 className="text-xl md:text-title font-semibold">Forward to…</h2>
               <button onClick={onClose} aria-label="Close" className="w-11 h-11 rounded-full flex items-center justify-center active:bg-white/60">
                 <X size={16} color="var(--color-gray-1)" strokeWidth={2} />
               </button>
@@ -159,7 +162,7 @@ export function ForwardSheet({ message, onClose }: ForwardSheetProps) {
                 className="flex-1 outline-none text-body bg-transparent"
               />
               {search && (
-                <button onClick={() => setSearch("")} className="text-caption font-medium" style={{ color: "var(--color-blue)" }}>
+                <button onClick={() => setSearch("")} aria-label="Clear search" className="text-caption font-medium min-h-11 inline-flex items-center px-2 -my-2" style={{ color: "var(--color-blue)" }}>
                   Clear
                 </button>
               )}

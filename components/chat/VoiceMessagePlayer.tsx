@@ -122,12 +122,16 @@ export function VoiceMessagePlayer({ url, isMine }: VoiceMessagePlayerProps) {
   return (
     <div
       className="flex items-center gap-2 rounded-3xl px-3 py-2"
-      style={{ background: trackColor, minWidth: 240, backdropFilter: isMine ? undefined : "blur(12px) saturate(160%)", border: isMine ? "none" : "1px solid var(--color-glass-edge)" }}
+      // Phone standard: the old minWidth 240 forced the bubble wider
+      // than its max-w-[78%] wrapper on a 320px phone (288px content
+      // - 78% = 224px), so the player ran off the bubble. It now
+      // fills its bubble, with 200px as the floor.
+      style={{ background: trackColor, width: "100%", minWidth: 200, backdropFilter: isMine ? undefined : "blur(12px) saturate(160%)", border: isMine ? "none" : "1px solid var(--color-glass-edge)" }}
     >
       <button
         onClick={togglePlay}
         disabled={loading}
-        className="w-9 h-9 rounded-full flex items-center justify-center flex-shrink-0 active:scale-95 transition-transform"
+        className="w-11 h-11 rounded-full flex items-center justify-center flex-shrink-0 active:scale-95 transition-transform"
         style={{ background: isMine ? "rgba(255,255,255,0.25)" : "rgba(0,122,255,0.15)" }}
         aria-label={playing ? "Pause" : "Play"}
       >
@@ -146,7 +150,7 @@ export function VoiceMessagePlayer({ url, isMine }: VoiceMessagePlayerProps) {
           inspection's "no visible progress" was the missing track. */}
       <div className="flex-1 flex flex-col gap-1 min-w-0">
         <button
-          className="flex items-center gap-[2px] h-8 w-full"
+          className="flex items-center gap-[2px] h-8 w-full py-1.5 -my-1.5"
           onClick={(e) => {
             const rect = e.currentTarget.getBoundingClientRect();
             seekTo((e.clientX - rect.left) / rect.width);
@@ -175,7 +179,8 @@ export function VoiceMessagePlayer({ url, isMine }: VoiceMessagePlayerProps) {
       <div className="flex flex-col items-end gap-1 flex-shrink-0">
         <button
           onClick={cycleSpeed}
-          className="text-[10px] font-bold px-1.5 py-0.5 rounded-full"
+          aria-label="Change playback speed"
+          className="text-[10px] font-bold px-2 py-2 -my-2 rounded-full min-h-11 inline-flex items-center"
           style={{ background: isMine ? "rgba(255,255,255,0.25)" : "rgba(0,122,255,0.15)", color: fg }}
         >
           {SPEEDS[speedIndex]}×
