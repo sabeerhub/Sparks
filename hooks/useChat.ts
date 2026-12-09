@@ -17,7 +17,7 @@
 
 import { useEffect, useState, useCallback, useRef } from "react";
 import { createClient } from "@/lib/supabase";
-import { chatCache, registerReconnectSync } from "@/lib/storage";
+import { chatCache, registerReconnectSync, flushOutbox } from "@/lib/storage";
 import { fetchMessages, sendMessageOptimistic, editMessage, deleteMessage, markRead, setTyping } from "@/services/message-service";
 import { sendMessage as rawSendMessage } from "@/services/message-service";
 import { useRealtimeMessages, useTypingIndicator } from "@/hooks/useRealtime";
@@ -172,6 +172,21 @@ export function useChat(chatId: string) {
     );
   }, [chatId]);
 
+  // Retry a failed send by hand — same queued message, same client id,
+  // so the bubble resolves in place and never duplicates. This is the
+  // same flush the reconnect listener runs automatically; the button
+  // just lets the user trigger it without waiting to go offline and
+  // back online again.
+  const retryFailed = useCallback(async () => {
+    await flushOutbox(chatId, (queued) =>
+      rawSendMessage({
+        chatId: queued.chat_id,
+        plaintext: queued.plaintext,
+        replyToId: queued.reply_to_id,
+      })
+    );
+  }, [chatId]);
+
   useEffect(() => {
     return () => {
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
@@ -185,6 +200,7 @@ export function useChat(chatId: string) {
     send,
     edit,
     remove,
+    retryFailed,
     notifyTyping,
   };
 }

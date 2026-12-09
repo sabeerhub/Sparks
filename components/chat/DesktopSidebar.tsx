@@ -184,6 +184,7 @@ export function DesktopSidebar() {
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search chats or users"
+            aria-label="Search chats or users"
             className="flex-1 outline-none text-body bg-transparent"
           />
         </div>
@@ -193,7 +194,7 @@ export function DesktopSidebar() {
           <button
             onClick={() => setFilter("all")}
             aria-pressed={filter === "all"}
-            className="pressable px-3.5 py-1.5 rounded-full text-caption font-semibold"
+            className="pressable min-h-11 px-4 py-2.5 rounded-full text-caption font-semibold"
             style={filter === "all"
               ? { background: "var(--color-blue)", color: "#fff" }
               : { background: "var(--color-gray-3)", color: "var(--color-gray-1)" }}
@@ -203,7 +204,7 @@ export function DesktopSidebar() {
           <button
             onClick={() => setFilter("unread")}
             aria-pressed={filter === "unread"}
-            className="pressable px-3.5 py-1.5 rounded-full text-caption font-semibold flex items-center gap-1.5"
+            className="pressable min-h-11 px-4 py-2.5 rounded-full text-caption font-semibold flex items-center gap-1.5"
             style={filter === "unread"
               ? { background: "var(--color-blue)", color: "#fff" }
               : { background: "var(--color-gray-3)", color: "var(--color-gray-1)" }}

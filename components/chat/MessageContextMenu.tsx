@@ -100,7 +100,7 @@ export function MessageContextMenu({ isMine, text, readers, readersLoading = fal
     <>
         <div className="flex items-center justify-between px-4 py-3 border-b" style={{ borderColor: "var(--color-gray-2)" }}>
           {EMOJIS.map((emoji) => (
-            <button key={emoji} className="text-title active:scale-125 transition-transform" onClick={() => onReact(emoji)} aria-label={`React with ${emoji}`}>
+            <button key={emoji} className="w-11 h-11 flex items-center justify-center text-title active:scale-125 transition-transform" onClick={() => onReact(emoji)} aria-label={`React with ${emoji}`}>
               {emoji}
             </button>
           ))}

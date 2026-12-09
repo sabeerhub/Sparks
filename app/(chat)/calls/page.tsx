@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useCallback } from "react";
 import { useRouter } from "next/navigation";
 import { PhoneIncoming, PhoneOutgoing, PhoneMissed, Search } from "lucide-react";
 import { StatusBar } from "@/components/layout/StatusBar";
@@ -72,24 +72,26 @@ export default function CallsPage() {
   const router = useRouter();
   const [history, setHistory] = useState<CallHistoryItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [filter, setFilter] = useState<"all" | "missed">("all");
   const [query, setQuery] = useState("");
   const { placeCall } = useCallActions();
 
-  useEffect(() => {
-    let cancelled = false;
-    fetchCallHistory(50)
-      .then((items) => {
-        if (!cancelled) setHistory(items);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) setLoading(false);
-      });
-    return () => {
-      cancelled = true;
-    };
+  const load = useCallback(async () => {
+    setLoading(true);
+    setLoadError(false);
+    try {
+      setHistory(await fetchCallHistory(50));
+    } catch {
+      setLoadError(true);
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
 
   // Filter + search + date grouping. Direction icons are real
   // (PhoneIncoming / PhoneOutgoing / PhoneMissed); the whole row calls
@@ -126,7 +128,16 @@ export default function CallsPage() {
               </div>
             )}
 
-            {!loading && history.length === 0 && (
+            {!loading && loadError && (
+              <PlainEmptyState
+                title="Couldn't load calls"
+                subtitle="Check your connection and try again."
+                actionLabel="Try again"
+                onAction={load}
+              />
+            )}
+
+            {!loading && !loadError && history.length === 0 && (
               <PlainEmptyState
                 title="No calls yet"
                 subtitle="Calls you make or receive will show up here."
@@ -135,7 +146,7 @@ export default function CallsPage() {
               />
             )}
 
-            {!loading && history.length > 0 && (
+            {!loading && !loadError && history.length > 0 && (
               <div>
                 <div className="flex items-center gap-2 rounded-full px-4 py-2.5 mb-3" style={{ background: "var(--color-gray-2)" }}>
                   <Search size={16} color="var(--color-gray-1)" strokeWidth={2} />
@@ -158,7 +169,7 @@ export default function CallsPage() {
                         key={key}
                         onClick={() => setFilter(key)}
                         aria-pressed={active}
-                        className="pressable flex flex-1 items-center justify-center gap-1.5 px-3 py-2 rounded-full text-body font-medium flex-shrink-0"
+                        className="pressable flex flex-1 items-center justify-center gap-1.5 px-3 py-2.5 min-h-11 rounded-full text-body font-medium flex-shrink-0"
                         style={active ? { background: "var(--color-surface)", color: "var(--color-black)", boxShadow: "var(--shadow-sm)" } : { background: "transparent", color: "var(--color-gray-1)" }}
                       >
                         {label}

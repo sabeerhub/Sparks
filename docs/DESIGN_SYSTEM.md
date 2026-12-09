@@ -80,8 +80,9 @@
   44px attach / emoji / mic buttons. Recording state is a red-dot
   bar with a live waveform.
 - **BottomNav (mobile):** frosted white (`rgba(255,255,255,0.95)`),
-  hairline top border, safe-area bottom padding, 6 tabs (Chats,
-  Calls, Search, new-chat FAB, Activity, Profile).
+  hairline top border, safe-area bottom padding, 4 tabs (Chats,
+  Calls, Activity, Profile). Search and New Chat live in the Chats
+  screen header, not in the nav.
 - **DesktopNavRail (desktop):** 72px icon rail, active tab in
   blue tint.
 - **CallScreen:** full-screen, black when video is live, frosted-glass

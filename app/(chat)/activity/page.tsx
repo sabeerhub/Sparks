@@ -99,7 +99,7 @@ function NotificationRow({ n, onOpen, onDelete }: { n: AppNotification; onOpen: 
         </div>
         {!n.is_read && <span className="w-2 h-2 rounded-full flex-shrink-0" style={{ background: "var(--color-blue)" }} />}
       </button>
-      <button onClick={onDelete} aria-label="Delete notification" className="p-2 -mr-1 flex-shrink-0">
+      <button onClick={onDelete} aria-label="Delete notification" className="w-11 h-11 -mr-2 flex items-center justify-center flex-shrink-0">
         <X size={16} color="var(--color-gray-1)" strokeWidth={2} />
       </button>
     </div>
@@ -178,9 +178,11 @@ export default function ActivityPage() {
   const [incoming, setIncoming] = useState<SparkRequestWithProfile[]>([]);
   const [outgoing, setOutgoing] = useState<SparkRequestWithProfile[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
+    setLoadError(false);
     try {
       const [notifs, inc, out] = await Promise.all([
         fetchNotifications(),
@@ -192,6 +194,7 @@ export default function ActivityPage() {
       setOutgoing(out);
     } catch (err) {
       console.error(err);
+      setLoadError(true);
     } finally {
       setLoading(false);
     }
@@ -276,7 +279,7 @@ export default function ActivityPage() {
                   <button
                     key={key}
                     onClick={() => setTab(key)}
-                    className="pressable flex flex-1 items-center justify-center gap-1.5 px-3 py-2 rounded-full text-body font-medium flex-shrink-0"
+                    className="pressable flex flex-1 items-center justify-center gap-1.5 px-3 py-2.5 min-h-11 rounded-full text-body font-medium flex-shrink-0"
                     style={active ? { background: "var(--color-surface)", color: "var(--color-black)", boxShadow: "var(--shadow-sm)" } : { background: "transparent", color: "var(--color-gray-1)" }}
                   >
                     {label}
@@ -298,7 +301,17 @@ export default function ActivityPage() {
               </div>
             )}
 
-            {!loading && tab === "notifications" && (
+            {!loading && loadError && (
+              <div className="flex flex-col items-center px-8 pt-20 pb-8 text-center">
+                <p className="text-body font-semibold mb-1">Couldn&apos;t load activity</p>
+                <p className="text-body" style={{ color: "var(--color-gray-1)" }}>Check your connection and try again.</p>
+                <button onClick={load} className="pressable mt-4 text-body font-medium" style={{ color: "var(--color-blue)" }}>
+                  Try again
+                </button>
+              </div>
+            )}
+
+            {!loading && !loadError && tab === "notifications" && (
               notifications.length === 0
                 // Instagram-style Activity: what others did to you —
                 // requests, mentions, verification and safety updates.
@@ -314,7 +327,7 @@ export default function ActivityPage() {
                 )
             )}
 
-            {!loading && tab === "incoming" && (
+            {!loading && !loadError && tab === "incoming" && (
               incoming.length === 0
                 ? <PlainEmptyState title="No spark requests" subtitle="New requests will show up here." />
                 : (
@@ -326,7 +339,7 @@ export default function ActivityPage() {
                 )
             )}
 
-            {!loading && tab === "outgoing" && (
+            {!loading && !loadError && tab === "outgoing" && (
               outgoing.length === 0
                 ? <PlainEmptyState title="No pending requests" subtitle="Requests you send will show up here." />
                 : (

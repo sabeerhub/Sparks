@@ -78,6 +78,8 @@ interface MessageBubbleProps {
   onRemoveReaction: () => void;
   onReply: () => void;
   onForward: () => void;
+  /** Retry a failed send (same queued message, no duplicate). */
+  onRetry?: () => void;
   /** Report this message's sender (Phase 4). Only wired for messages from someone else. */
   onReport?: () => void;
   /** The message this one replies to, if any — shown as a quote strip. */
@@ -109,6 +111,7 @@ export function MessageBubble({
   onRemoveReaction,
   onReply,
   onForward,
+  onRetry,
   onReport,
   replyTo,
   reactions = [],
@@ -184,21 +187,21 @@ export function MessageBubble({
         <button
           onClick={() => onReact("❤️")}
           aria-label="React with heart"
-          className="w-8 h-8 rounded-full flex items-center justify-center text-[16px] leading-none active:scale-125 transition-transform"
+          className="w-11 h-11 rounded-full flex items-center justify-center text-[16px] leading-none active:scale-125 transition-transform"
         >
           ❤️
         </button>
         <button
           onClick={onReply}
           aria-label="Reply"
-          className="w-8 h-8 rounded-full flex items-center justify-center active:scale-110 transition-transform"
+          className="w-11 h-11 rounded-full flex items-center justify-center active:scale-110 transition-transform"
         >
           <ReplyIcon color="var(--color-gray-1)" />
         </button>
         <button
           onClick={onForward}
           aria-label="Forward"
-          className="w-8 h-8 rounded-full flex items-center justify-center active:scale-110 transition-transform"
+          className="w-11 h-11 rounded-full flex items-center justify-center active:scale-110 transition-transform"
         >
           <ForwardIcon color="var(--color-gray-1)" />
         </button>
@@ -283,8 +286,8 @@ export function MessageBubble({
               </div>
             </div>
           ) : (
-            <button
-              className="pressable text-body text-left w-full shadow-sm"
+            <div
+              className="text-body text-left w-full shadow-sm"
               style={{
                 background: isMine ? "var(--color-blue)" : "var(--color-bubble-theirs)",
                 backdropFilter: isMine ? undefined : "blur(12px) saturate(160%)",
@@ -329,7 +332,7 @@ export function MessageBubble({
                 </span>
               )}
               {message.text ? <HighlightedText text={message.text} query={highlight} strong={isSearchMatch} isMine={isMine} /> : message.text}
-            </button>
+            </div>
           )}
         </div>
 
@@ -367,8 +370,22 @@ export function MessageBubble({
             </span>
           )}
           <span className="text-caption" style={{ color: "var(--color-gray-1)" }}>
-            {message.status === "pending" ? "Sending…" : message.status === "failed" ? "Failed to send" : formatMessageTime(message.created_at)}
+            {message.status === "pending"
+              ? "Sending…"
+              : message.status === "failed"
+                ? ""
+                : formatMessageTime(message.created_at)}
           </span>
+          {message.status === "failed" && (
+            <button
+              onClick={onRetry}
+              disabled={!onRetry}
+              className="text-caption font-semibold disabled:opacity-60"
+              style={{ color: "var(--color-red)" }}
+            >
+              Failed to send — tap to retry
+            </button>
+          )}
           {isMine && message.status !== "pending" && message.status !== "failed" && (
             <StatusTicks status={message.status} />
           )}

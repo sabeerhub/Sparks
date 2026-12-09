@@ -81,9 +81,11 @@ export default function NotificationSettingsPage() {
     }
   };
 
+  const [confirmClear, setConfirmClear] = useState(false);
+
   const handleClearAll = async () => {
-    if (!window.confirm("Clear all notifications? This can't be undone.")) return;
     await clearAllNotifications().catch(() => {});
+    setConfirmClear(false);
     flash("All notifications cleared.");
   };
 
@@ -152,10 +154,30 @@ export default function NotificationSettingsPage() {
                 <span className="text-body font-medium flex-1">Mark All as Read</span>
               </button>
               <RowDivider />
-              <button onClick={handleClearAll} className="pressable w-full flex items-center gap-3 px-4 py-4 text-left">
+              <button onClick={() => setConfirmClear(true)} className="pressable w-full flex items-center gap-3 px-4 py-4 text-left">
                 <RowIcon icon={Trash2} tint="rgba(255,59,48,0.12)" color="var(--color-red)" />
                 <span className="text-body font-medium flex-1" style={{ color: "var(--color-red)" }}>Clear All Notifications</span>
               </button>
+              {confirmClear && (
+                <div className="px-4 py-4 border-t" style={{ borderColor: "var(--color-gray-2)" }}>
+                  <p className="text-body font-semibold mb-1">Clear all notifications?</p>
+                  <p className="text-body mb-4" style={{ color: "var(--color-gray-1)" }}>This can&apos;t be undone.</p>
+                  <button
+                    onClick={handleClearAll}
+                    className="pressable w-full py-3 rounded-2xl text-body font-semibold text-white mb-2"
+                    style={{ background: "var(--color-red)" }}
+                  >
+                    Clear All
+                  </button>
+                  <button
+                    onClick={() => setConfirmClear(false)}
+                    className="pressable w-full py-3 rounded-2xl text-body font-semibold"
+                    style={{ color: "var(--color-blue)" }}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              )}
             </SettingsCard>
           </div>
         </div>

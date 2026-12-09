@@ -168,7 +168,7 @@ export default function ChatThreadPage() {
     return () => { cancelled = true; };
   }, [chatId]);
 
-  const { messages, loading, typingUserIds, send, edit, remove, notifyTyping } = useChat(chatId);
+  const { messages, loading, typingUserIds, send, edit, remove, retryFailed, notifyTyping } = useChat(chatId);
   const { placeCall } = useCallActions();
 
   usePresence(currentUserId);
@@ -529,13 +529,13 @@ export default function ChatThreadPage() {
                 : `${searchIndex + 1} of ${searchResults.length}${searchCapped ? "+" : ""}`}
             </span>
           ) : null}
-          <button onClick={() => stepSearch(-1)} disabled={!searchResults.length} aria-label="Previous match" className="w-9 h-9 rounded-full flex items-center justify-center active:bg-white/60 disabled:opacity-30">
+          <button onClick={() => stepSearch(-1)} disabled={!searchResults.length} aria-label="Previous match" className="w-11 h-11 rounded-full flex items-center justify-center active:bg-white/60 disabled:opacity-30">
             <ChevronUp size={16} color="var(--color-gray-1)" strokeWidth={2} />
           </button>
-          <button onClick={() => stepSearch(1)} disabled={!searchResults.length} aria-label="Next match" className="w-9 h-9 rounded-full flex items-center justify-center active:bg-white/60 disabled:opacity-30">
+          <button onClick={() => stepSearch(1)} disabled={!searchResults.length} aria-label="Next match" className="w-11 h-11 rounded-full flex items-center justify-center active:bg-white/60 disabled:opacity-30">
             <ChevronDown size={16} color="var(--color-gray-1)" strokeWidth={2} />
           </button>
-          <button onClick={closeSearch} aria-label="Close search" className="w-9 h-9 rounded-full flex items-center justify-center active:bg-white/60">
+          <button onClick={closeSearch} aria-label="Close search" className="w-11 h-11 rounded-full flex items-center justify-center active:bg-white/60">
             <X size={16} color="var(--color-gray-1)" strokeWidth={2} />
           </button>
         </div>
@@ -592,6 +592,7 @@ export default function ChatThreadPage() {
                   currentUserId={currentUserId}
                   onEdit={(text) => edit(m.id, text)}
                   onDelete={() => remove(m.id)}
+                  onRetry={retryFailed}
                   onReact={(emoji) => handleReact(m.id, emoji)}
                   onRemoveReaction={() => handleRemoveReaction(m.id)}
                   onReply={() => setReplyTo(m.id)}

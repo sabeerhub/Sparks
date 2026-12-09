@@ -100,6 +100,7 @@ export default function NewChatPage() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search users"
+            aria-label="Search users"
             className="flex-1 outline-none text-body bg-transparent"
             autoFocus
           />

@@ -61,7 +61,7 @@ export default function SettingsPage() {
                 View and edit your profile
               </span>
             </span>
-            <ChevronRight size={16} color="#C7C7CC" strokeWidth={1.8} className="flex-shrink-0" />
+            <ChevronRight size={16} color="var(--color-gray-1)" strokeWidth={1.8} className="flex-shrink-0" />
           </button>
 
           <div>

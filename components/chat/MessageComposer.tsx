@@ -4,7 +4,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Paperclip, Smile, Send, Mic, Trash2, Lock, ChevronLeft, Image as ImageIcon, FileText } from "lucide-react";
+import { Paperclip, Smile, Send, Mic, Trash2, Lock, ChevronLeft, Image as ImageIcon, FileText, X } from "lucide-react";
 import { sendMediaMessage, MAX_MEDIA_BYTES } from "@/services/media-service";
 import { chatCache } from "@/lib/storage";
 
@@ -162,7 +162,6 @@ export function MessageComposer({ chatId, onSend, onTyping }: MessageComposerPro
 
     if (file.size > MAX_MEDIA_BYTES) {
       setError("File must be smaller than 25MB.");
-      setTimeout(() => setError(""), 3000);
       return;
     }
 
@@ -178,7 +177,6 @@ export function MessageComposer({ chatId, onSend, onTyping }: MessageComposerPro
       await chatCache.upsertMessage(chatId, sent);
     } catch {
       setError("Couldn't send file. Please try again.");
-      setTimeout(() => setError(""), 3000);
     } finally {
       setUploading(false);
     }
@@ -264,7 +262,6 @@ export function MessageComposer({ chatId, onSend, onTyping }: MessageComposerPro
           await chatCache.upsertMessage(chatId, sent);
         } catch {
           setError("Couldn't send voice note.");
-          setTimeout(() => setError(""), 3000);
         } finally {
           setUploading(false);
         }
@@ -279,7 +276,6 @@ export function MessageComposer({ chatId, onSend, onTyping }: MessageComposerPro
       timerRef.current = setInterval(() => setRecordSeconds((s) => s + 1), 1000);
     } catch {
       setError("Microphone access denied.");
-      setTimeout(() => setError(""), 3000);
     }
   };
 
@@ -396,7 +392,7 @@ export function MessageComposer({ chatId, onSend, onTyping }: MessageComposerPro
 
         {locked && (
           <div className="flex items-center justify-end gap-3 mt-2">
-            <button onClick={cancelRecording} aria-label="Delete recording">
+            <button onClick={cancelRecording} aria-label="Delete recording" className="w-11 h-11 rounded-full flex items-center justify-center">
               <Trash2 size={20} color="var(--color-red)" strokeWidth={1.8} />
             </button>
             <button
@@ -433,8 +429,11 @@ export function MessageComposer({ chatId, onSend, onTyping }: MessageComposerPro
         </>
       )}
       {error && (
-        <div className="px-4 py-1.5 text-caption text-center" style={{ color: "var(--color-red)", background: "rgba(255,59,48,0.08)" }}>
-          {error}
+        <div className="px-4 py-1.5 flex items-center gap-2" style={{ color: "var(--color-red)", background: "rgba(255,59,48,0.08)" }}>
+          <span className="flex-1 text-caption text-center">{error}</span>
+          <button onClick={() => setError("")} aria-label="Dismiss error" className="w-11 h-11 -my-1 -mr-2 rounded-full flex items-center justify-center flex-shrink-0">
+            <X size={16} color="var(--color-red)" strokeWidth={2} />
+          </button>
         </div>
       )}
       {showEmoji && (

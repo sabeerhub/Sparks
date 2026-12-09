@@ -99,6 +99,7 @@ export default function SearchPage() {
                 value={query}
                 onChange={(e) => handleQueryChange(e.target.value)}
                 placeholder="Search by name or @username…"
+                aria-label="Search by name or username"
                 className="flex-1 outline-none text-body bg-transparent"
                 autoFocus
                 autoCapitalize="none"
