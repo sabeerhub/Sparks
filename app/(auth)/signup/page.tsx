@@ -65,7 +65,7 @@ function PasswordStrengthBar({ password }: { password: string }) {
           />
         ))}
       </div>
-      <p className="text-caption font-medium" style={{ color: STRENGTH_COLORS[strength] }}>
+      <p className="text-caption font-medium" style={{ color: "var(--color-gray-1)" }}>
         {STRENGTH_LABELS[strength]}
       </p>
     </div>
@@ -76,8 +76,8 @@ type UsernameStatusType = ReturnType<typeof useUsernameAvailability>;
 
 function UsernameStatus({ status, username }: { status: UsernameStatusType; username: string }) {
   if (status === "checking") return <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>Checking…</p>;
-  if (status === "available") return <p className="text-caption mt-1 font-medium" style={{ color: "var(--color-green)" }}>✓ Username available</p>;
-  if (status === "taken") return <p className="text-caption mt-1 font-medium" style={{ color: "var(--color-red)" }}>Username already taken</p>;
+  if (status === "available") return <p className="text-caption mt-1 font-medium" style={{ color: "var(--color-gray-1)" }}>✓ Username available</p>;
+  if (status === "taken") return <p className="text-caption mt-1 font-medium" style={{ color: "var(--color-black)" }}>Username already taken</p>;
   // Invalid: say exactly what is wrong (the shared rule's own words),
   // so the person can fix it in one try. Idle: the short hint.
   const reason = validateUsername(username);
@@ -220,7 +220,7 @@ export default function SignupPage() {
       footer={
         <p className="text-caption" style={{ color: "var(--color-gray-1)" }}>
           Already have an account?{" "}
-          <Link href="/login" className="pressable font-semibold" style={{ color: "var(--color-blue)" }}>
+          <Link href="/login" className="pressable font-semibold min-h-11 inline-flex items-center" style={{ color: "var(--color-blue)" }}>
             Log In
           </Link>
         </p>
@@ -388,7 +388,7 @@ export default function SignupPage() {
       )}
 
       {error && (
-        <div className="rounded-xl px-4 py-3 mt-4 text-body" style={{ background: "rgba(255,59,48,0.08)", color: "var(--color-red)" }}>
+        <div className="rounded-xl px-4 py-3 mt-4 text-body" style={{ background: "rgba(255,59,48,0.08)", color: "var(--color-black)" }}>
           <p className="font-medium">{error}</p>
         </div>
       )}

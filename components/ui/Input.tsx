@@ -29,8 +29,8 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(
           ref={ref}
           className={classNames(
             variant === "auth"
-              ? "auth-input w-full px-4 py-3.5 rounded-xl outline-none text-body transition-all placeholder:text-ink/40"
-              : "glass-input w-full px-4 py-4 rounded-full outline-none text-body transition-all placeholder:text-ink/40",
+              ? "auth-input w-full px-4 py-3.5 rounded-xl outline-none text-body transition-all placeholder:text-gray-1"
+              : "glass-input w-full px-4 py-4 rounded-full outline-none text-body transition-all placeholder:text-gray-1",
             className
           )}
           style={{ borderColor: error ? "var(--color-red)" : undefined, color: "var(--color-black)" }}

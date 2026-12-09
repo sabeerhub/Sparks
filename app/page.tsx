@@ -76,7 +76,7 @@ function CharacterRow({ className = "" }: { className?: string }) {
           </span>
         ))}
       </div>
-      <span className="text-caption font-medium text-ink/50">
+      <span className="text-caption font-medium text-gray-1">
         Made for real conversations
       </span>
     </div>
@@ -154,18 +154,18 @@ export default function LandingPage() {
             </Link>
 
             <div className="flex items-center gap-6">
-              <Link href="#how-it-works" className="pressable text-body text-ink/70 hover:text-ink transition-colors hidden md:block">
+              <Link href="#how-it-works" className="pressable text-body text-ink/70 hover:text-ink transition-colors hidden md:flex min-h-11 items-center">
                 How it works
               </Link>
-              <Link href="/support" className="pressable text-body text-ink/70 hover:text-ink transition-colors hidden sm:block">
+              <Link href="/support" className="pressable text-body text-ink/70 hover:text-ink transition-colors hidden sm:flex min-h-11 items-center">
                 Support
               </Link>
-              <Link href="/login" className="pressable text-body text-ink font-medium hover:opacity-70 transition-opacity">
+              <Link href="/login" className="pressable text-body text-ink font-medium hover:opacity-70 transition-opacity min-h-11 flex items-center px-1">
                 Log In
               </Link>
               <Link
                 href="/signup"
-                className="pressable text-body font-medium text-white bg-blue px-4 py-2 rounded-full hover:bg-blue-pressed transition-colors"
+                className="pressable text-body font-medium text-white bg-blue px-4 py-3 rounded-full hover:bg-blue-pressed transition-colors min-h-11 flex items-center"
               >
                 Sign Up
               </Link>
@@ -188,7 +188,7 @@ export default function LandingPage() {
                   <br />
                   Designed for humans.
                 </h1>
-                <p className="mt-6 text-body text-ink/60 max-w-lg mx-auto lg:mx-0">
+                <p className="mt-6 text-body text-gray-1 max-w-lg mx-auto lg:mx-0">
                   Private, real-time conversations with an elegant
                   Apple-inspired experience. Nobody can message you until you
                   accept their Spark — every chat starts with your yes.
@@ -213,7 +213,7 @@ export default function LandingPage() {
                 {/* Detail strip — real features only */}
                 <div className="mt-9 flex flex-wrap gap-x-6 gap-y-3 justify-center lg:justify-start">
                   {HERO_DETAILS.map((detail) => (
-                    <span key={detail.label} className="inline-flex items-center gap-2 text-caption font-medium text-ink/60">
+                    <span key={detail.label} className="inline-flex items-center gap-2 text-caption font-medium text-gray-1">
                       <span className="glass w-7 h-7 rounded-full flex items-center justify-center">
                         <detail.icon size={14} color="var(--color-blue)" strokeWidth={2} />
                       </span>
@@ -241,7 +241,7 @@ export default function LandingPage() {
                     </span>
                     <span>
                       <span className="block text-body font-semibold text-ink">Spark accepted</span>
-                      <span className="block text-caption text-ink/50">You can now message each other</span>
+                      <span className="block text-caption text-gray-1">You can now message each other</span>
                     </span>
                   </div>
                   {/* Floating pill: a real voice call */}
@@ -262,13 +262,13 @@ export default function LandingPage() {
                           <SparkWordmark size="small" />
                         </div>
                         <div className="glass-input flex items-center gap-2 rounded-full px-4 py-2">
-                          <span className="text-caption text-ink/40">Search chats or users</span>
+                          <span className="text-caption text-gray-1">Search chats or users</span>
                         </div>
                         <div className="flex flex-col items-center justify-center pt-12 px-4 text-center">
                           <div className="glass-card rounded-[24px] px-5 py-6 flex flex-col items-center w-full">
                             <SparkWordmark size="medium" />
                             <p className="text-body font-semibold text-ink mt-3">No chats yet</p>
-                            <p className="text-caption text-ink/50 mt-1">
+                            <p className="text-caption text-gray-1 mt-1">
                               Search for people and send a Spark Request to connect
                             </p>
                           </div>
@@ -276,7 +276,7 @@ export default function LandingPage() {
                       </div>
 
                       <div className="absolute bottom-6 left-4 right-4 text-center">
-                        <span className="text-caption font-medium text-ink/40">Preview of the real app</span>
+                        <span className="text-caption font-medium text-gray-1">Preview of the real app</span>
                       </div>
                     </div>
                   </div>
@@ -297,7 +297,11 @@ export default function LandingPage() {
               >
                 How Sparks works
               </motion.h2>
-              <div className="mt-10 grid gap-4 md:grid-cols-3">
+              {/* Three steps, separated by space not by three identical
+                  cards — the old version was three equal glass cards in
+                  a row, the classic AI-generated look. A numbered flow
+                  reads as steps, not as a card grid. */}
+              <div className="mt-10 flex flex-col md:flex-row gap-8 md:gap-12 md:justify-center">
                 {HOW_IT_WORKS.map((step, i) => (
                   <motion.div
                     key={step.title}
@@ -305,14 +309,14 @@ export default function LandingPage() {
                     whileInView={{ opacity: 1, y: 0 }}
                     viewport={{ once: true, margin: "-80px" }}
                     transition={{ ...spring, delay: i * 0.1 }}
-                    className="glass-card glass-sheen rounded-[28px] p-6 flex gap-4"
+                    className="flex gap-4 md:max-w-xs"
                   >
                     <span className="shrink-0 w-10 h-10 rounded-full bg-blue text-white text-body font-semibold flex items-center justify-center">
                       {step.step}
                     </span>
                     <span>
                       <span className="block text-body font-semibold text-ink">{step.title}</span>
-                      <span className="block mt-1 text-body leading-relaxed text-ink/60">{step.body}</span>
+                      <span className="block mt-1 text-body leading-relaxed text-gray-1">{step.body}</span>
                     </span>
                   </motion.div>
                 ))}
@@ -337,7 +341,7 @@ export default function LandingPage() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: "-80px" }}
                 transition={{ ...spring, delay: 0.08 }}
-                className="mt-3 text-body text-ink/60 text-center max-w-xl mx-auto"
+                className="mt-3 text-body text-gray-1 text-center max-w-xl mx-auto"
               >
                 Not another copy of the big chat apps. Three things, done properly.
               </motion.p>
@@ -356,7 +360,7 @@ export default function LandingPage() {
                       <feature.icon size={20} color="var(--color-blue)" strokeWidth={1.8} />
                     </div>
                     <h3 className="text-body font-semibold text-ink">{feature.title}</h3>
-                    <p className="mt-2 text-body leading-relaxed text-ink/60">{feature.body}</p>
+                    <p className="mt-2 text-body leading-relaxed text-gray-1">{feature.body}</p>
                     <ul className="mt-4 space-y-2">
                       {feature.points.map((point) => (
                         <li key={point} className="flex items-start gap-2 text-body text-ink/70">
@@ -381,7 +385,7 @@ export default function LandingPage() {
               className="w-full max-w-7xl mx-auto glass-card rounded-[32px] px-6 py-10 flex flex-col items-center text-center"
             >
               <SparkWordmark size="large" />
-              <p className="text-body text-ink/60 mt-3 max-w-md">
+              <p className="text-body text-gray-1 mt-3 max-w-md">
                 Your people, your yes. Start a conversation that starts with you.
               </p>
               <Link
@@ -394,12 +398,12 @@ export default function LandingPage() {
           </section>
 
           {/* Footer */}
-          <footer className="px-6 md:px-12 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-caption text-ink/40">
+          <footer className="px-6 md:px-12 py-6 flex flex-col sm:flex-row items-center justify-between gap-3 text-caption text-gray-1">
             <span>© {new Date().getFullYear()} Sparks</span>
             <div className="flex gap-5">
-              <Link href="/privacy" className="hover:text-ink/70 transition-colors">Privacy Policy</Link>
-              <Link href="/terms" className="hover:text-ink/70 transition-colors">Terms</Link>
-              <Link href="/support" className="hover:text-ink/70 transition-colors">Support</Link>
+              <Link href="/privacy" className="hover:text-ink/70 transition-colors min-h-11 inline-flex items-center">Privacy Policy</Link>
+              <Link href="/terms" className="hover:text-ink/70 transition-colors min-h-11 inline-flex items-center">Terms</Link>
+              <Link href="/support" className="hover:text-ink/70 transition-colors min-h-11 inline-flex items-center">Support</Link>
             </div>
           </footer>
         </div>

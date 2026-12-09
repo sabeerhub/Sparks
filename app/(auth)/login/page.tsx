@@ -165,7 +165,7 @@ export default function LoginPage() {
         footer={
           <p className="text-caption" style={{ color: "var(--color-gray-1)" }}>
             Don&apos;t have an account?{" "}
-            <Link href="/signup" className="pressable font-semibold" style={{ color: "var(--color-blue)" }}>
+            <Link href="/signup" className="pressable font-semibold min-h-11 inline-flex items-center" style={{ color: "var(--color-blue)" }}>
               Create Account
             </Link>
           </p>
@@ -185,7 +185,7 @@ export default function LoginPage() {
         )}
 
         {error && (
-          <div className="rounded-xl px-4 py-3 mb-4 text-body" style={{ background: "rgba(255,59,48,0.08)", color: "var(--color-red)" }}>
+          <div className="rounded-xl px-4 py-3 mb-4 text-body" style={{ background: "rgba(255,59,48,0.08)", color: "var(--color-black)" }}>
             <p className="font-medium">{error}</p>
           </div>
         )}
@@ -221,13 +221,13 @@ export default function LoginPage() {
       }
     >
       {verified && (
-        <div className="rounded-xl px-4 py-3 mb-5 text-body font-medium" style={{ color: "var(--color-green)", background: "rgba(52,199,89,0.12)" }}>
+        <div className="rounded-xl px-4 py-3 mb-5 text-body font-medium" style={{ color: "var(--color-black)", background: "rgba(52,199,89,0.12)" }}>
           ✓ Email verified — you can now log in.
         </div>
       )}
 
       {banned && (
-        <div className="rounded-xl px-4 py-3 mb-5 text-body font-medium" style={{ background: "rgba(255,59,48,0.08)", color: "var(--color-red)" }}>
+        <div className="rounded-xl px-4 py-3 mb-5 text-body font-medium" style={{ background: "rgba(255,59,48,0.08)", color: "var(--color-black)" }}>
           This account has been banned.{" "}
           <Link href="/support" className="font-semibold underline" style={{ color: "var(--color-blue)" }}>
             Contact support to appeal
@@ -237,7 +237,7 @@ export default function LoginPage() {
       )}
 
       {callbackError && (
-        <div className="rounded-xl px-4 py-3 mb-5 text-body" style={{ background: "rgba(255,59,48,0.08)", color: "var(--color-red)" }}>
+        <div className="rounded-xl px-4 py-3 mb-5 text-body" style={{ background: "rgba(255,59,48,0.08)", color: "var(--color-black)" }}>
           <p className="font-medium">That link didn&apos;t work or has expired.</p>
           <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>
             Please request a new one —{" "}
@@ -292,7 +292,7 @@ export default function LoginPage() {
       </div>
 
       {error && (
-        <div className="rounded-xl px-4 py-3 mt-4 text-body" style={{ background: "rgba(255,59,48,0.08)", color: "var(--color-red)" }}>
+        <div className="rounded-xl px-4 py-3 mt-4 text-body" style={{ background: "rgba(255,59,48,0.08)", color: "var(--color-black)" }}>
           <p className="font-medium">{error}</p>
           <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>
             Double-check your details, or{" "}
@@ -309,7 +309,7 @@ export default function LoginPage() {
       {/* Instagram puts "Forgot password?" as a small centred link right
           under the button — it was buried in a row with Remember me before. */}
       <div className="text-center mt-4">
-        <Link href="/forgot-password" className="pressable text-caption font-medium" style={{ color: "var(--color-blue)" }}>
+        <Link href="/forgot-password" className="pressable text-caption font-medium min-h-11 inline-flex items-center" style={{ color: "var(--color-blue)" }}>
           Forgot password?
         </Link>
       </div>
