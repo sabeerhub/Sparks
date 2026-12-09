@@ -11,7 +11,7 @@
 import { createClient } from "@/lib/supabase";
 import { checkUsernameAvailableForMe } from "@/services/auth-service";
 import { normalizeUsername, validateUsername } from "@/lib/username";
-import type { Chat, ChatMember, ChatListItem, Profile } from "@/types";
+import type { ChatListItem, Profile } from "@/types";
 import { PUBLIC_PROFILE_COLUMNS } from "@/types";
 
 const supabase = createClient();
@@ -37,195 +37,84 @@ export async function startDirectChat(otherUserId: string): Promise<string> {
  * Message preview text is intentionally NOT fetched/decrypted here — the
  * caller (hooks/useChat.ts) decrypts the latest message separately, since
  * that requires the shared AES key and shouldn't block this list query.
+ *
+ * 2026-12-09 — one query, not 2N+5 (migration 0057). The old version did
+ * 2 small queries per chat (latest message + other-participant message
+ * ids) in 3 sequential rounds, then profiles + receipts — for 10 chats
+ * that was ~25 requests from the phone just to paint the list, re-paid
+ * on every receipt write and every app-focus
+ * (hooks/useChatListReceiptSync.ts). Now the whole list comes from one
+ * get_chat_list() RPC call: memberships + other participant's public
+ * profile columns as JSON + latest message + unread count (capped at
+ * 100 per chat, same cap as before, so badges don't change). The RPC
+ * is SECURITY DEFINER but only returns chats the caller belongs to
+ * (auth.uid()) and takes no user-id argument — userId is kept in the
+ * signature so the call sites don't change. Sorting (pinned first,
+ * then most recent), the one-Saved-Messages dedupe, and the preview
+ * text rules are unchanged from the old version.
  */
 export async function fetchChatList(userId: string): Promise<ChatListItem[]> {
-  type MembershipRow = Pick<ChatMember, "chat_id" | "is_pinned" | "is_muted" | "is_archived" | "last_read_at">;
-  type ChatRow = Pick<Chat, "id" | "created_by" | "is_group" | "is_self_chat" | "created_at" | "last_message_at">;
-  type OtherMemberRow = Pick<ChatMember, "chat_id" | "user_id">;
+  // The RPC uses the caller's own identity (auth.uid()) server-side.
+  void userId;
 
-  // IMPORTANT: chat_members' SELECT RLS policy uses is_chat_member(chat_id),
-  // which permits reading ANY member row for a chat you belong to (needed
-  // for group chat membership lists elsewhere). Without this explicit
-  // .eq("user_id", userId) filter, this query would return every member's
-  // row for every chat you're in — e.g. 2 rows per 1:1 chat — causing each
-  // chat to render twice in the list. This filter is the actual
-  // "only my memberships" scope; RLS alone does not provide it here.
+  type ChatListRow = {
+    chat_id: string;
+    is_pinned: boolean;
+    is_muted: boolean;
+    is_archived: boolean;
+    last_read_at: string | null;
+    chat_created_by: string;
+    is_group: boolean;
+    is_self_chat: boolean;
+    chat_created_at: string;
+    last_message_at: string;
+    other_user_id: string;
+    other_user: Profile | null;
+    latest_content: string | null;
+    latest_content_type: string | null;
+    latest_deleted_at: string | null;
+    unread_count: number;
+  };
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const membershipsQuery = await (supabase.from("chat_members") as any)
-    .select("chat_id, is_pinned, is_muted, is_archived, last_read_at")
-    .eq("user_id", userId);
+  const { data, error } = await (supabase as any).rpc("get_chat_list");
+  if (error) throw error;
+  const rows = (data ?? []) as ChatListRow[];
 
-  if (membershipsQuery.error) throw membershipsQuery.error;
-  const memberships = membershipsQuery.data as MembershipRow[] | null;
-  if (!memberships?.length) return [];
-
-  // v1.10.0 — one row per chat, even if the membership rows ever
-  // repeat a chat (the PK makes that impossible today, but the list
-  // must never show the same chat twice regardless of what the DB
-  // hands back).
+  // One row per chat: a group chat yields one RPC row per other member,
+  // so keep the first row for each chat (the old version enforced the
+  // same "one row per chat" rule on memberships). Rows whose profile
+  // row is missing are dropped, as the old version did.
   const seenChatIds = new Set<string>();
-  const uniqueMemberships = memberships.filter((m) => {
-    if (seenChatIds.has(m.chat_id)) return false;
-    seenChatIds.add(m.chat_id);
-    return true;
-  });
-
-  const chatIds = uniqueMemberships.map((m) => m.chat_id);
-
-  // v1.9.0 — these reads were sequential awaits (7 round trips
-  // before the list could paint — the 5–8s skeleton stare on a cold
-  // connection). They only need chatIds, so they run in parallel now.
-  //
-  // T15 — BOUND: the old code fetched up to 1,000 message rows across
-  // ALL chats to compute one preview per chat, and fetched EVERY id of
-  // every message from the other participant (unbounded) for the
-  // unread counts. A very large chat turned opening the list into a
-  // heavy read. Now each chat gets exactly what its row needs, in two
-  // small parallel queries per chat: its single latest message (1 row)
-  // for the preview, and the ids of its most recent 100 messages from
-  // the other participant for the unread badge — so the badge caps at
-  // 100 per chat (recorded, not hidden: a backlog older than that
-  // shows 100, not the true count). Trade-off, recorded: 2 small
-  // queries per chat instead of 2 big ones in total — fine for a
-  // normal chat count, each one indexed on chat_id.
-  const [chatsQuery, perChatQuery, otherMembersQuery] = await Promise.all([
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (supabase.from("chats") as any)
-      .select("id, created_by, is_group, is_self_chat, created_at, last_message_at")
-      .in("id", chatIds),
-    Promise.all(
-      chatIds.map(async (chatId) => {
-        const [latestQuery, otherIdsQuery] = await Promise.all([
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (supabase.from("messages") as any)
-            .select("chat_id, content, content_type, deleted_at, created_at")
-            .eq("chat_id", chatId)
-            .order("created_at", { ascending: false })
-            .limit(1),
-          // eslint-disable-next-line @typescript-eslint/no-explicit-any
-          (supabase.from("messages") as any)
-            .select("id, chat_id")
-            .eq("chat_id", chatId)
-            .neq("sender_id", userId)
-            .order("created_at", { ascending: false })
-            .limit(100),
-        ]);
-        return {
-          latest: (latestQuery.data?.[0] ?? null) as {
-            chat_id: string;
-            content: string;
-            content_type: string;
-            deleted_at: string | null;
-          } | null,
-          otherIds: (otherIdsQuery.data ?? []) as { id: string; chat_id: string }[],
-        };
-      })
-    ),
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    (supabase.from("chat_members") as any)
-      .select("chat_id, user_id")
-      .in("chat_id", chatIds)
-      .neq("user_id", userId),
-  ]);
-
-  if (chatsQuery.error) throw chatsQuery.error;
-  const chats = chatsQuery.data as ChatRow[] | null;
-
-  const lastMessageByChatId = new Map<string, { content: string; content_type: string; deleted_at: string | null }>();
-  const otherMessageIds: { id: string; chat_id: string }[] = [];
-  (perChatQuery ?? []).forEach(({ latest, otherIds }) => {
-    if (latest) lastMessageByChatId.set(latest.chat_id, latest);
-    otherMessageIds.push(...otherIds);
-  });
-
-  const chatById = new Map<string, ChatRow>();
-  chats?.forEach((c) => chatById.set(c.id, c));
-
-  // Fetch the *other* participant for each 1:1 chat in one query.
-  if (otherMembersQuery.error) throw otherMembersQuery.error;
-  const otherMembers = otherMembersQuery.data as OtherMemberRow[] | null;
-
-  const otherUserIdByChatId = new Map<string, string>();
-  otherMembers?.forEach((row) => otherUserIdByChatId.set(row.chat_id, row.user_id));
-
-  const otherUserIds = [...new Set([...(otherMembers?.map((r) => r.user_id) ?? []), userId])];
-
-  // v1.9.0 — profiles and receipts run in parallel with each other
-  // (the receipts read needs only the message ids from round 2,
-  // now bounded per chat — see the T15 note above).
-  const [profilesQuery, readQuery] = await Promise.all([
-    otherUserIds.length
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      // Other participants' profiles: public columns only, never
-      // select("*") — date_of_birth is owner-only (migration 0012, T3).
-      ? (supabase.from("profiles") as any).select(PUBLIC_PROFILE_COLUMNS).in("id", otherUserIds)
-      : Promise.resolve({ data: [] as Profile[], error: null }),
-    otherMessageIds.length
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      ? (supabase.from("message_receipts") as any)
-          .select("message_id")
-          .eq("user_id", userId)
-          .eq("status", "read")
-          .in("message_id", otherMessageIds.map((m) => m.id))
-      : Promise.resolve({ data: [] as { message_id: string }[], error: null }),
-  ]);
-
-  if (profilesQuery.error) throw profilesQuery.error;
-  const profiles = profilesQuery.data as Profile[] | null;
-
-  const profileById = new Map<string, Profile>();
-  profiles?.forEach((p) => profileById.set(p.id, p));
-
-  // Real unread counts from message_receipts: a message from the other
-  // participant is unread for me when no 'read' receipt row exists for
-  // me. The list used to hard-code 0 here, so unread badges and bold
-  // names never showed at all.
-  const unreadByChatId = new Map<string, number>();
-  if (otherMessageIds.length) {
-    const readIds = new Set<string>(
-      ((readQuery.data ?? []) as { message_id: string }[]).map((r) => r.message_id)
-    );
-    otherMessageIds.forEach((m) => {
-      if (!readIds.has(m.id)) {
-        unreadByChatId.set(m.chat_id, (unreadByChatId.get(m.chat_id) ?? 0) + 1);
-      }
-    });
-  }
-
-  const otherByChatId = new Map<string, Profile>();
-  otherUserIdByChatId.forEach((otherUserId, chatId) => {
-    const profile = profileById.get(otherUserId);
-    if (profile) otherByChatId.set(chatId, profile);
-  });
-
-  return uniqueMemberships
-    .map((m) => {
-      const chatForSelf = chatById.get(m.chat_id);
-      const otherUser = chatForSelf?.is_self_chat ? profileById.get(userId) : otherByChatId.get(m.chat_id);
-      const chat = chatById.get(m.chat_id);
-      if (!otherUser || !chat) return null;
+  return rows
+    .filter((r) => {
+      if (!r.other_user) return false;
+      if (seenChatIds.has(r.chat_id)) return false;
+      seenChatIds.add(r.chat_id);
+      return true;
+    })
+    .map((r) => {
+      const otherUser = r.other_user as Profile;
       return {
-        chatId: m.chat_id,
+        chatId: r.chat_id,
         otherUser,
         lastMessagePreview: (() => {
-          const lm = lastMessageByChatId.get(m.chat_id);
-          if (!lm) return "";
-          if (lm.deleted_at) return "This message was deleted";
-          if (lm.content_type === "image") return "Photo";
-          if (lm.content_type === "voice") return "Voice message";
-          if (lm.content_type === "file") return "File";
-          return lm.content ?? "";
+          if (r.latest_content == null && !r.latest_deleted_at) return "";
+          if (r.latest_deleted_at) return "This message was deleted";
+          if (r.latest_content_type === "image") return "Photo";
+          if (r.latest_content_type === "voice") return "Voice message";
+          if (r.latest_content_type === "file") return "File";
+          return r.latest_content ?? "";
         })(),
-        lastMessageAt: chat.last_message_at,
-        unreadCount: unreadByChatId.get(m.chat_id) ?? 0,
-        isPinned: m.is_pinned,
-        isMuted: m.is_muted,
-        isArchived: m.is_archived,
+        lastMessageAt: r.last_message_at,
+        unreadCount: r.unread_count ?? 0,
+        isPinned: r.is_pinned,
+        isMuted: r.is_muted,
+        isArchived: r.is_archived,
         isOnline: otherUser.is_online,
-        isSelfChat: chatForSelf?.is_self_chat ?? false,
+        isSelfChat: r.is_self_chat,
       } satisfies ChatListItem;
     })
-    .filter((c): c is ChatListItem => c !== null)
     .filter((c, _, all) => {
       // v1.10.0 — ONE Saved Messages row. The live DB holds two
       // self-chats for the test account (two "Tech" rows in the list),
