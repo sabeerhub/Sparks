@@ -529,6 +529,41 @@ export async function getAdminUserReports(
 
 // ─── Actions ────────────────────────────────────────────────────────────────
 
+/**
+ * F3 (0058): set or clear the GoTrue ban for a user, via the server
+ * route POST /api/admin/set-auth-ban. The route is admin-only at
+ * AAL2 and uses the service-role key server-side. The Sparks status
+ * (admin_ban_user / admin_unban_user RPC) runs FIRST — this only
+ * touches the Auth ban. If the route fails, throw LOUDLY: a ban
+ * whose Auth half failed leaves the user able to refresh their
+ * token for up to an hour, and the admin must know that.
+ *
+ * Suspend and session-revoke-only deliberately do NOT call this:
+ * there is no Auth-level global sign-out by user id in the installed
+ * @supabase/supabase-js 2.45 — auth.admin.signOut takes the target's
+ * JWT, which the admin does not have. For those actions the database
+ * write-blocks (0058) + the middleware's revoked_at check +
+ * user_sessions.revoked_at do the work; a suspended user's reads
+ * still live until their access token expires (≤ 1 hour).
+ */
+async function setAuthBan(userId: string, banned: boolean): Promise<void> {
+  const response = await fetch("/api/admin/set-auth-ban", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ user_id: userId, banned }),
+  });
+  const body = (await response.json().catch(() => null)) as {
+    ok?: boolean;
+    error?: string;
+  } | null;
+  if (!response.ok || !body?.ok) {
+    throw new Error(
+      body?.error ??
+        "The login server could not be reached, so the sign-out may not have happened. Try again.",
+    );
+  }
+}
+
 export async function warnAdminUser(
   userId: string,
   reason: string,
@@ -562,6 +597,17 @@ export async function banAdminUser(
     { p_user_id: userId, p_reason: reason },
     "Couldn't ban this user. Please try again.",
   );
+  // F3 (0058): the RPC only writes Sparks' own flags — the Auth ban
+  // (which blocks sign-in and refresh) is the route's job. If it
+  // fails, say so loudly instead of pretending the ban is complete:
+  // the user can keep refreshing their token for up to an hour.
+  try {
+    await setAuthBan(userId, true);
+  } catch {
+    throw new Error(
+      "Banned in Sparks, but the login server could not sign this user out — they may stay signed in for up to an hour. Try the ban again.",
+    );
+  }
   return {
     account_status: asString(env.account_status),
     sessions_revoked: asNumber(env.sessions_revoked),
@@ -577,6 +623,17 @@ export async function unbanAdminUser(
     { p_user_id: userId, p_reason: reason },
     "Couldn't lift the ban. Please try again.",
   );
+  // F3 (0058): lift the Auth ban too — otherwise the user is active
+  // in Sparks but still cannot sign in. Fail loudly if the route
+  // fails, so the admin knows to try again instead of assuming the
+  // user is back in.
+  try {
+    await setAuthBan(userId, false);
+  } catch {
+    throw new Error(
+      "The ban was lifted in Sparks, but the login server still has this user banned — they still cannot sign in. Try again.",
+    );
+  }
   return { account_status: asString(env.account_status) };
 }
 

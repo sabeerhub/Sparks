@@ -8,6 +8,7 @@
 import { createClient } from "@/lib/supabase";
 import { checkUsernameAvailableForMe } from "@/services/auth-service";
 import { normalizeUsername, validateUsername } from "@/lib/username";
+import { PUBLIC_PROFILES_VIEW } from "@/types";
 
 const supabase = createClient();
 
@@ -426,8 +427,11 @@ export async function exportAccountData(): Promise<void> {
   ];
   let counterpartById = new Map<string, { username: string; full_name: string }>();
   if (counterpartIds.length > 0) {
+    // The other people in the export: names only, read through the
+    // profiles_public view (migration 0063, F6) — the profiles table
+    // itself is owner-only for SELECT now.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data: counterparts } = await (supabase.from("profiles") as any)
+    const { data: counterparts } = await (supabase.from(PUBLIC_PROFILES_VIEW) as any)
       .select("id, username, full_name")
       .in("id", counterpartIds);
     counterpartById = new Map(

@@ -31,7 +31,7 @@ import { ForwardSheet } from "@/components/chat/ForwardSheet";
 import { ReportSheet } from "@/components/report/ReportSheet";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { useChat } from "@/hooks/useChat";
-import { usePresence, useProfilePresence, useReceiptUpdates } from "@/hooks/useRealtime";
+import { usePresence, useProfilePresence, useReceiptUpdates, fetchVisiblePresence } from "@/hooks/useRealtime";
 import { reactToMessage, removeReaction, fetchReactions, searchMessages, fetchMessageStatuses } from "@/services/message-service";
 import { markChatNotificationsRead } from "@/services/notification-service";
 import { setChatArchived, markChatRead } from "@/services/chat-service";
@@ -41,7 +41,7 @@ import { chatCache } from "@/lib/storage";
 import { formatLastSeen, formatDayLabel, formatMessageTime, truncatePreview } from "@/utils/helpers";
 import { useCallActions } from "@/components/call/CallProvider";
 import type { Profile, DecryptedMessage, MessageReaction } from "@/types";
-import { PUBLIC_PROFILE_COLUMNS } from "@/types";
+import { PUBLIC_PROFILE_COLUMNS, PUBLIC_PROFILES_VIEW } from "@/types";
 import type { ViewerImage } from "@/components/chat/ImageViewer";
 
 const supabase = createClient();
@@ -136,8 +136,15 @@ export default function ChatThreadPage() {
       const cachedItem = cachedList?.find((c) => c.chatId === chatId);
       if (cachedItem && !cancelled) {
         setOtherUser(cachedItem.otherUser);
-        setOtherUserOnline(cachedItem.otherUser.is_online);
-        setOtherUserLastSeen(cachedItem.otherUser.last_seen_at);
+        // F7/F9 (0061): the cached profile row's is_online / last_seen_at
+        // are raw values — presence now comes only from
+        // get_visible_presence(), which hides each field the owner
+        // turned off (or from strangers). Same below for the fresh row.
+        void fetchVisiblePresence(cachedItem.otherUser.id).then(({ isOnline, lastSeen }) => {
+          if (cancelled) return;
+          setOtherUserOnline(isOnline ?? false);
+          setOtherUserLastSeen(lastSeen ?? "");
+        });
       }
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -152,8 +159,10 @@ export default function ChatThreadPage() {
 
       // The other participant's profile: public columns only, never
       // select("*") — their birth date is owner-only (migration 0012, T3).
+      // Read through the profiles_public view (migration 0063, F6) —
+      // the profiles table itself is owner-only for SELECT now.
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data: profile } = await (supabase.from("profiles") as any)
+      const { data: profile } = await (supabase.from(PUBLIC_PROFILES_VIEW) as any)
         .select(PUBLIC_PROFILE_COLUMNS)
         .eq("id", otherUserId)
         .maybeSingle();
@@ -161,8 +170,13 @@ export default function ChatThreadPage() {
       if (profile && !cancelled) {
         const p = profile as Profile;
         setOtherUser(p);
-        setOtherUserOnline(p.is_online);
-        setOtherUserLastSeen(p.last_seen_at);
+        // F7/F9 (0061): presence comes from get_visible_presence(),
+        // not from the raw profile row — see the cached-item note above.
+        void fetchVisiblePresence(p.id).then(({ isOnline, lastSeen }) => {
+          if (cancelled) return;
+          setOtherUserOnline(isOnline ?? false);
+          setOtherUserLastSeen(lastSeen ?? "");
+        });
       }
     })();
     return () => { cancelled = true; };
@@ -174,8 +188,10 @@ export default function ChatThreadPage() {
   usePresence(currentUserId);
 
   useProfilePresence(otherUser?.id ?? null, (isOnline, lastSeen) => {
-    setOtherUserOnline(isOnline);
-    setOtherUserLastSeen(lastSeen);
+    // NULL means hidden (toggle OFF, or not an accepted friend):
+    // no dot, and no "last seen" line at all.
+    setOtherUserOnline(isOnline ?? false);
+    setOtherUserLastSeen(lastSeen ?? "");
   });
 
   // Reactions: loaded from the server (message_reactions table) and kept
@@ -476,7 +492,10 @@ export default function ChatThreadPage() {
                 <div className="text-body font-semibold truncate">{isSelfChat ? "Saved Messages" : otherUser.full_name}</div>
                 {!isSelfChat && (
                   <div className="text-caption truncate" style={{ color: otherUserOnline ? "var(--color-green)" : "var(--color-gray-1)" }}>
-                    {otherUserOnline ? "Online" : `Last seen ${formatLastSeen(otherUserLastSeen)}`}
+                    {/* F9 (0061): when last-seen is hidden the line stays
+                        blank — never "Last seen Invalid Date", never a
+                        placeholder that leaks that the toggle is off. */}
+                    {otherUserOnline ? "Online" : otherUserLastSeen ? `Last seen ${formatLastSeen(otherUserLastSeen)}` : ""}
                   </div>
                 )}
               </div>

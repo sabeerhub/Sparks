@@ -20,9 +20,27 @@
  * every settings-like column (notify_*, theme_preference, font_size,
  * bubble_size, visibility toggles) — those are the owner's own
  * settings, read only on their own row.
+ *
+ * F6 (migration 0063): these columns are ALSO the whole content of
+ * the profiles_public view, and the profiles table itself is now
+ * owner-only for SELECT — so reads of another user's profile MUST
+ * go through PUBLIC_PROFILES_VIEW below, never .from("profiles").
+ * Reading another user through the table returns no row at all.
  */
 export const PUBLIC_PROFILE_COLUMNS =
   "id, username, full_name, avatar_url, bio, website, location, is_verified, is_business_verified, is_premium, is_online, last_seen_at, created_at";
+
+/**
+ * F6 (migration 0063) — the restricted view over profiles: exactly
+ * the PUBLIC_PROFILE_COLUMNS, and only for accounts that are not
+ * closed (a closed account has no row here, so search and the
+ * profile page keep hiding it without ever seeing the deletion
+ * timestamp). Use this table name for EVERY read of another user's
+ * profile. Reads of the caller's OWN row keep using "profiles"
+ * (the owner-only SELECT policy still lets them read their own
+ * full row, settings included).
+ */
+export const PUBLIC_PROFILES_VIEW = "profiles_public";
 
 export interface Profile {
   id: string;

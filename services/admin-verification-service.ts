@@ -7,11 +7,15 @@
  * Two sides in one file, kept apart:
  *   • The USER side: requestVerification() + uploadVerificationEvidence()
  *     — the profile request screen. The user writes a note, the RPC
- *     creates the request, then each file is uploaded to the private
- *     'verification-evidence' bucket at {user_id}/{request_id}/{file}
- *     and registered through add_verification_evidence(). The bucket
- *     policy allows only the requester's own path, so one user can
- *     never file evidence under another user's request.
+ *     creates the request, then each file is uploaded through POST
+ *     /api/evidence/upload (F18, migration 0063): the server route
+ *     sniffs the real file type (images + PDF only), enforces the
+ *     10 MB cap, stores it in the private 'verification-evidence'
+ *     bucket at {user_id}/{request_id}/{file} with the service-role
+ *     key, and registers it through add_verification_evidence().
+ *     The client never uploads to the bucket directly any more —
+ *     the bucket's client INSERT/UPDATE policies are dropped in
+ *     0063, so a direct upload from a user session is refused.
  *   • The ADMIN side: listVerificationRequests(), decideVerification(),
  *     revokeBadge(), getVerificationEvidenceUrl() — the queue page.
  *     Evidence is opened only through a short-expiry signed URL
@@ -147,18 +151,17 @@ export async function requestVerification(note: string): Promise<string> {
   return data;
 }
 
-/** Makes a file name safe for a Storage path (keeps the extension). */
-function safeFileName(name: string): string {
-  const cleaned = name.replace(/[^A-Za-z0-9._-]+/g, "_").replace(/_+/g, "_");
-  return cleaned || "evidence";
-}
-
 /**
- * Uploads evidence files for an open request and registers each one.
- * Files go to the private bucket at {user_id}/{request_id}/{file};
- * a file that fails to upload or register is reported per file and
- * never fails the files that already went through. Returns the
- * storage paths that were registered.
+ * Uploads evidence files for an open request. Each file goes through
+ * POST /api/evidence/upload (F18, migration 0063) — the server route
+ * sniffs the real file type from the magic bytes (images + PDF only),
+ * enforces the 10 MB cap, checks the request is the caller's own open
+ * one, stores the file with the service-role key, and registers it.
+ * The client NEVER uploads to the bucket directly any more: the
+ * bucket's client INSERT/UPDATE policies are dropped in 0063, so a
+ * direct upload from a user session is refused. A file that fails is
+ * reported per file and never fails the files that already went
+ * through. Returns the storage paths that were registered.
  */
 export async function uploadVerificationEvidence(
   requestId: string,
@@ -174,23 +177,22 @@ export async function uploadVerificationEvidence(
       failed.push({ name: file.name, error: "That file is over 10 MB." });
       continue;
     }
-    const path = `${user.id}/${requestId}/${Date.now()}-${safeFileName(file.name)}`;
-    const { error: uploadError } = await supabase.storage
-      .from(VERIFICATION_EVIDENCE_BUCKET)
-      .upload(path, file, { upsert: false, cacheControl: "3600" });
-    if (uploadError) {
-      failed.push({ name: file.name, error: uploadError.message });
+    const form = new FormData();
+    form.append("requestId", requestId);
+    form.append("file", file);
+    let body: { path?: string; error?: string } | null = null;
+    try {
+      const res = await fetch("/api/evidence/upload", { method: "POST", body: form });
+      body = (await res.json().catch(() => null)) as { path?: string; error?: string } | null;
+      if (!res.ok || !body?.path) {
+        failed.push({ name: file.name, error: body?.error ?? "Couldn't store the file. Please try again." });
+        continue;
+      }
+    } catch {
+      failed.push({ name: file.name, error: "Couldn't store the file. Please try again." });
       continue;
     }
-    const { error: registerError } = await (supabase as any).rpc("add_verification_evidence", {
-      p_request_id: requestId,
-      p_storage_path: path,
-    });
-    if (registerError) {
-      failed.push({ name: file.name, error: verificationErrorMessage(registerError.message) });
-      continue;
-    }
-    uploaded.push(path);
+    uploaded.push(body.path);
   }
   return { uploaded, failed };
 }

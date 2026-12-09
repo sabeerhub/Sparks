@@ -68,6 +68,11 @@ export default function PrivacySettingsPage() {
 
         <div className="flex-1 overflow-y-auto px-4 pt-4 pb-8 space-y-6">
           <div>
+            {/* F9 (0061): these four toggles are enforced server-side,
+                not just stored — last seen / online status by
+                get_visible_presence() + get_chat_list(), read receipts
+                by mark_chat_read() + the message_receipts trigger and
+                SELECT policy, typing by the typing_status trigger. */}
             <SectionLabel>Visibility</SectionLabel>
             <SettingsCard>
               <ToggleRow icon={Eye} label="Last Seen" desc="Let others see when you were last active" checked={profile.last_seen_visible} onChange={(v) => updateField({ last_seen_visible: v })} />
@@ -92,18 +97,32 @@ export default function PrivacySettingsPage() {
           <div>
             <SectionLabel>Access</SectionLabel>
             <SettingsCard>
+              {/* F9 (0061): Profile Visibility is enforced server-side
+                  by the profiles_visibility_restrictive policy
+                  (can_view_profile). There is deliberately NO "Nobody"
+                  option: it cannot be enforced without breaking chats
+                  that already exist — the chat header, the
+                  Spark-requests list, and read-by lists all need at
+                  least the other person's name and photo — so offering
+                  it would still be a toggle that lies. Rows previously
+                  stored as 'nobody' were moved to 'sparks_only' by
+                  the migration: the closest enforceable meaning, and
+                  the one that keeps existing chats working. */}
               <SelectRow
                 icon={UserCircle}
                 label="Profile Visibility"
-                value={profile.profile_visibility}
+                value={profile.profile_visibility === "nobody" ? "sparks_only" : profile.profile_visibility}
                 options={[
                   { value: "everyone", label: "Everyone" },
                   { value: "sparks_only", label: "Sparks Only" },
-                  { value: "nobody", label: "Nobody" },
                 ]}
                 onChange={(v) => updateField({ profile_visibility: v as Profile["profile_visibility"] })}
               />
               <RowDivider />
+              {/* F9 (0061): enforced server-side in send_spark_request()
+                  — 'nobody' refuses new inbound requests. The auto-accept
+                  still works when the other person already sent you a
+                  pending request: answering it is not a new request. */}
               <SelectRow
                 icon={UserPlus}
                 label="Who Can Send Sparks"

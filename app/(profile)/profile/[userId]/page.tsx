@@ -42,7 +42,7 @@ import { getChatMedia, getMediaUrl } from "@/services/media-service";
 import { useCallActions } from "@/components/call/CallProvider";
 import { formatMessageTime } from "@/utils/helpers";
 import type { Profile } from "@/types";
-import { PUBLIC_PROFILE_COLUMNS } from "@/types";
+import { PUBLIC_PROFILE_COLUMNS, PUBLIC_PROFILES_VIEW } from "@/types";
 
 const supabase = createClient();
 
@@ -88,17 +88,19 @@ export default function PublicProfilePage() {
 
     // This profile may be someone else's: public columns only, never
     // select("*") — their birth date is owner-only (migration 0012, T3).
-    // The deletion flag is read alongside (not part of the public
-    // columns): a closed account (deletion_requested_at set, T13 grace
-    // period, migration 0027) must not be seen by anyone, so it shows
-    // as if the profile does not exist.
+    // Read through the profiles_public view (migration 0063, F6) —
+    // the profiles table itself is owner-only for SELECT now. A
+    // closed account (deletion_requested_at set, T13 grace period,
+    // migration 0027) has no row in the view at all, so it shows as
+    // if the profile does not exist — exactly as before, without the
+    // deletion timestamp ever being readable by another user.
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data } = await (supabase.from("profiles") as any)
-      .select(`${PUBLIC_PROFILE_COLUMNS}, deletion_requested_at`)
+    const { data } = await (supabase.from(PUBLIC_PROFILES_VIEW) as any)
+      .select(PUBLIC_PROFILE_COLUMNS)
       .eq("id", userId)
       .maybeSingle();
 
-    if ((data as { deletion_requested_at?: string | null } | null)?.deletion_requested_at) {
+    if (!data) {
       setProfile(null);
       setMediaLoading(false);
       setLoading(false);

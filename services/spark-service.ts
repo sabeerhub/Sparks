@@ -7,7 +7,7 @@
 
 import { createClient } from "@/lib/supabase";
 import type { SparkRequest, SparkRequestWithProfile, Profile } from "@/types";
-import { PUBLIC_PROFILE_COLUMNS } from "@/types";
+import { PUBLIC_PROFILE_COLUMNS, PUBLIC_PROFILES_VIEW } from "@/types";
 import { triggerPush } from "@/services/push-service";
 
 const supabase = createClient();
@@ -41,9 +41,10 @@ export async function getIncomingRequests(): Promise<SparkRequestWithProfile[]> 
   const senderIds = (requests as SparkRequest[]).map((r) => r.sender_id);
 
   // Senders' profiles: public columns only, never select("*")
-  // (migration 0012, T3).
+  // (migration 0012, T3). Through the profiles_public view
+  // (migration 0063, F6) — the profiles table is owner-only now.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: profiles } = await (supabase.from("profiles") as any)
+  const { data: profiles } = await (supabase.from(PUBLIC_PROFILES_VIEW) as any)
     .select(PUBLIC_PROFILE_COLUMNS)
     .in("id", senderIds);
 
@@ -75,9 +76,10 @@ export async function getOutgoingRequests(): Promise<SparkRequestWithProfile[]> 
   const receiverIds = (requests as SparkRequest[]).map((r) => r.receiver_id);
 
   // Receivers' profiles: public columns only, never select("*")
-  // (migration 0012, T3).
+  // (migration 0012, T3). Through the profiles_public view
+  // (migration 0063, F6) — the profiles table is owner-only now.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: profiles } = await (supabase.from("profiles") as any)
+  const { data: profiles } = await (supabase.from(PUBLIC_PROFILES_VIEW) as any)
     .select(PUBLIC_PROFILE_COLUMNS)
     .in("id", receiverIds);
 

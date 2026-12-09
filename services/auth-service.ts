@@ -72,11 +72,13 @@ export interface SignUpResult {
 
 /**
  * Full signup: creates the Supabase Auth user (email+password), generates
- * a public key placeholder for future E2E support, creates the profiles
- * row, and stores the date of birth in the owner-only profile_private
- * table (migration 0012, T3) — in that order, with cleanup if a later
- * step fails so a half-created account can't silently block the
- * username/email from ever being used again.
+ * a public key placeholder for future E2E support, and creates the
+ * profiles row together with the date of birth in the owner-only
+ * profile_private table (migration 0012, T3) — in ONE transaction,
+ * through the create_own_profile() RPC (migration 0063, N8), which
+ * refuses when the birth date is missing or under 13. Cleanup runs
+ * if the RPC fails, so a half-created account can't silently block
+ * the username/email from ever being used again.
  */
 export async function signUp(input: SignUpInput): Promise<SignUpResult> {
   const username = input.username.toLowerCase().trim();
@@ -107,29 +109,25 @@ export async function signUp(input: SignUpInput): Promise<SignUpResult> {
     throw err;
   };
 
+  // N8 (migration 0063): the profiles row AND the profile_private
+  // (date of birth) row are created together, in ONE transaction,
+  // by the create_own_profile() RPC — which refuses when the birth
+  // date is missing or under 13. The old flow inserted the profiles
+  // row first and the private row second, in two separate requests,
+  // so a direct auth.signUp + profiles insert with no private row
+  // made an account with no DOB at all; and the direct client INSERT
+  // policy on profiles is dropped, so this RPC is now the only way
+  // a profiles row comes into being. The RPC inserts the row for
+  // auth.uid() itself — no user id is ever sent from here.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { error: profileError } = await (supabase.from("profiles") as any).insert({
-    id: userId,
-    username,
-    full_name: input.fullName.trim(),
-    bio: null,
-    avatar_url: null,
-    public_key: JSON.stringify(publicJwk),
+  const { error: profileError } = await (supabase as any).rpc("create_own_profile", {
+    p_username: username,
+    p_full_name: input.fullName.trim(),
+    p_public_key: JSON.stringify(publicJwk),
+    p_date_of_birth: input.dateOfBirth,
   });
 
   if (profileError) await failSignup(profileError);
-
-  // v1.12.0 — date of birth from the signup flow (migration 0012).
-  // Owner-only table: if it does not exist yet (migration not run),
-  // the insert fails visibly and signup stops — the DOB is never
-  // silently dropped. Run 0012 before going live.
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { error: privateError } = await (supabase.from("profile_private") as any).insert({
-    user_id: userId,
-    date_of_birth: input.dateOfBirth,
-  });
-
-  if (privateError) await failSignup(privateError);
 
   return { userId, emailConfirmationRequired };
 }
@@ -145,27 +143,30 @@ export async function resendVerificationEmail(email: string): Promise<void> {
 // ─── Login ───────────────────────────────────────────────────────────────────
 
 /**
- * T11 (Wave H): best-effort logging of failed sign-in attempts through
- * log_security_event (migration 0019). Fire-and-forget: it never blocks
- * or delays the login error, and a failure to log is swallowed.
+ * T11 (Wave H), F12 (0062): best-effort logging of failed sign-in
+ * attempts through the server-side route POST /api/auth/log-login-
+ * failed, which writes through log_security_event with the
+ * service-role key. Fire-and-forget: it never blocks or delays the
+ * login error, and a failure to log is swallowed.
  * It logs ONLY the method ('email' | 'username') — never the
  * identifier, never the password, never the error text. A tampered
  * client simply won't log; the reliable record is the server-side
  * logging in the RPCs. Note the user_id on these rows is NULL: a
  * failed sign-in has no session yet, so auth.uid() is NULL.
+ * The browser used to call log_security_event() directly (migration
+ * 0019); that RPC's anon grant was revoked in 0062 because anyone
+ * on the internet could call it and flood the audit log.
  */
 function logFailedSignIn(method: "email" | "username"): void {
   try {
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    void (supabase as any)
-      .rpc("log_security_event", {
-        p_event_type: "login_failed",
-        p_details: { method },
-      })
-      .then(
-        () => undefined,
-        () => undefined
-      );
+    void fetch("/api/auth/log-login-failed", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ method }),
+    }).then(
+      () => undefined,
+      () => undefined
+    );
   } catch {
     // Logging must never break login.
   }

@@ -7,6 +7,7 @@ import { subscribeToIncomingCalls } from "@/services/call-service";
 import { CallScreen } from "@/components/call/CallScreen";
 import { createClient } from "@/lib/supabase";
 import type { CallType } from "@/services/call-service";
+import { PUBLIC_PROFILES_VIEW } from "@/types";
 
 const supabase = createClient();
 
@@ -60,8 +61,11 @@ export function CallProvider({ children }: { children: React.ReactNode }) {
       currentUserIdRef.current = user.id;
 
       unsubscribeIncoming = subscribeToIncomingCalls(user.id, async (incomingRow) => {
+        // The caller's public profile, through the profiles_public
+        // view (migration 0063, F6) — the profiles table itself is
+        // owner-only for SELECT now.
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
-        const { data: callerProfile } = await (supabase.from("profiles") as any)
+        const { data: callerProfile } = await (supabase.from(PUBLIC_PROFILES_VIEW) as any)
           .select("full_name, avatar_url, is_verified, is_business_verified")
           .eq("id", incomingRow.caller_id)
           .maybeSingle();

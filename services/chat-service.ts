@@ -12,7 +12,7 @@ import { createClient } from "@/lib/supabase";
 import { checkUsernameAvailableForMe } from "@/services/auth-service";
 import { normalizeUsername, validateUsername } from "@/lib/username";
 import type { ChatListItem, Profile } from "@/types";
-import { PUBLIC_PROFILE_COLUMNS } from "@/types";
+import { PUBLIC_PROFILE_COLUMNS, PUBLIC_PROFILES_VIEW } from "@/types";
 
 const supabase = createClient();
 
@@ -274,12 +274,13 @@ export async function searchUsers(query: string): Promise<Profile[]> {
   // Public columns only, never select("*") — another user's birth
   // date is not searchable (migration 0012, T3). Closed accounts
   // (deletion_requested_at set, T13 grace period, migration 0027)
-  // are hidden: a closed profile must not be found by anyone.
+  // are hidden: the profiles_public view (migration 0063, F6) has
+  // no row for them at all, so no filter is needed here — and the
+  // deletion timestamp itself is never readable by another user.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data, error } = await (supabase.from("profiles") as any)
+  const { data, error } = await (supabase.from(PUBLIC_PROFILES_VIEW) as any)
     .select(PUBLIC_PROFILE_COLUMNS)
     .or(`username.ilike.${pattern},full_name.ilike.${pattern}`)
-    .is("deletion_requested_at", null)
     .limit(20);
   if (error) throw error;
   return (data ?? []) as Profile[];
@@ -335,22 +336,30 @@ export async function updateOwnProfile(userId: string, patch: Partial<Profile>) 
 }
 
 /**
- * Uploads a new avatar image to the public `avatars` bucket under the
- * user's own folder (required by the bucket's RLS policies), then updates
- * profiles.avatar_url to point at it. Returns the new public URL.
+ * Uploads a new avatar image via the server route POST /api/avatar,
+ * then updates profiles.avatar_url to point at it. Returns the new
+ * public URL.
+ *
+ * F8 (migration 0061): the file no longer goes straight to Storage
+ * from the browser — the old direct upload had no sniffing and no
+ * size cap, and the bucket policy checked only the path. The server
+ * route sniffs the magic bytes (JPEG/PNG/GIF/WebP only), enforces
+ * the 5 MB cap, refuses suspended/banned callers, and stores with
+ * the verified MIME via the service-role key; migration 0061 drops
+ * the client INSERT/UPDATE policies on the `avatars` bucket, so this
+ * route is the only writer. The {userId}/avatar.jpg path convention
+ * and the cache-bust query are unchanged.
  */
 export async function uploadAvatar(userId: string, file: File | Blob): Promise<string> {
-  const ext = "jpg";
-  const path = `${userId}/avatar.${ext}`;
+  const form = new FormData();
+  form.append("file", file);
 
-  const { error: uploadError } = await supabase.storage
-    .from("avatars")
-    .upload(path, file, { upsert: true, cacheControl: "3600" });
-
-  if (uploadError) throw uploadError;
-
-  const { data } = supabase.storage.from("avatars").getPublicUrl(path);
-  const publicUrl = `${data.publicUrl}?t=${Date.now()}`; // cache-bust so the new photo shows immediately
+  const res = await fetch("/api/avatar", { method: "POST", body: form });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new Error(body?.error ?? "Couldn't upload photo. Please try again.");
+  }
+  const { url: publicUrl } = (await res.json()) as { url: string; mimeType: string };
 
   await updateOwnProfile(userId, { avatar_url: publicUrl });
 
@@ -508,9 +517,11 @@ export async function getBlockedUsers(): Promise<Profile[]> {
   if (!blockedIds.length) return [];
 
   // Blocked users' profiles: public columns only, never select("*")
-  // (migration 0012, T3).
+  // (migration 0012, T3). Read through the profiles_public view
+  // (migration 0063, F6) — the profiles table itself is owner-only
+  // for SELECT, so another user's row cannot be read from it.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: profiles } = await (supabase.from("profiles") as any)
+  const { data: profiles } = await (supabase.from(PUBLIC_PROFILES_VIEW) as any)
     .select(PUBLIC_PROFILE_COLUMNS)
     .in("id", blockedIds);
 

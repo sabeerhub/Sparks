@@ -20,6 +20,7 @@
 
 import { createClient } from "@/lib/supabase";
 import type { RealtimeChannel } from "@supabase/supabase-js";
+import { PUBLIC_PROFILES_VIEW } from "@/types";
 
 const supabase = createClient();
 
@@ -176,8 +177,11 @@ export async function fetchCallHistory(limit = 50): Promise<CallHistoryItem[]> {
     c.caller_id === user.id ? c.callee_id : c.caller_id
   ))];
 
+  // The other side of each call: public columns only, read through
+  // the profiles_public view (migration 0063, F6) — the profiles
+  // table itself is owner-only for SELECT now.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { data: profiles } = await (supabase.from("profiles") as any)
+  const { data: profiles } = await (supabase.from(PUBLIC_PROFILES_VIEW) as any)
     .select("id, full_name, avatar_url, is_verified, is_business_verified")
     .in("id", otherIds);
 

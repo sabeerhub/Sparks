@@ -11,6 +11,13 @@
  *      the database, never trusted from the client.
  *   2. The file must be ≤ 25 MB — enforced here, where it lands.
  *      The composer's client-side check stays too, for fast feedback.
+ *      F11 (0062): the declared Content-Length is checked BEFORE
+ *      formData() reads the body, so a multi-GB POST is refused
+ *      without ever being buffered. A body sent without a
+ *      Content-Length (chunked) still hits the file.size check
+ *      below, after buffering — that case cannot be refused early
+ *      without streaming the multipart parser, which Next.js does
+ *      not offer for formData().
  *   3. The real file type is sniffed from the magic bytes, not taken
  *      from the client-declared MIME. The declared type must match
  *      the sniffed type (unless the client declared the generic
@@ -31,9 +38,16 @@
  *     not offered by the picker and are not allowed either.
  *   Document (accept="application/pdf,.doc,.docx,.zip,.rar,.txt,.csv,
  *     .xlsx"): PDF, Word .doc (OLE) / .docx (ZIP), ZIP, RAR, plain
- *     text, CSV, Excel .xlsx (ZIP).
+ *     text, CSV, Excel .xlsx (ZIP). F14 (0062): a .txt/.csv is
+ *     judged on the WHOLE file — valid UTF-8 with no NUL byte
+ *     anywhere — not only its first 8 KB, so binary or script
+ *     content hidden past byte 8,192 no longer passes as text.
  *   Voice note (MediaRecorder, audio/webm): WebM audio, plus MP3,
  *     WAV, OGG and M4A for completeness — all audio, all sniffed.
+ *   Video (0059): MOV (ftyp "qt") and MP4 (isom/mp42/avc1/mp41/
+ *     dash) and 3GP, sniffed from the ftyp brand. M4A/M4B stay
+ *     audio. Before 0059, isom/mp42 were misread as audio/mp4, so
+ *     an MP4 arrived as a voice note, and a MOV was refused.
  * Denied outright, whatever the bytes say: executables (MZ/ELF/
  * Mach-O), HTML, scripts, SVG, and a denylist of dangerous
  * extensions (.exe, .html, .htm, .js, .mjs, .sh, .bat, .cmd, .ps1,
@@ -63,6 +77,13 @@ import { createServerSupabaseClient } from "@/lib/supabase-server";
 
 const MAX_UPLOAD_BYTES = 25 * 1024 * 1024; // 25 MB, server-enforced
 
+// F11 — the Content-Length pre-check allows this much slack above the
+// 25 MB file cap for multipart framing (boundary lines, the chatId
+// field, headers). A body whose declared length is past this is
+// refused before formData() buffers anything; the exact file.size
+// check below still decides for honestly-sized bodies.
+const MULTIPART_SLACK_BYTES = 1 * 1024 * 1024; // 1 MB
+
 // H6 — starting points; the owner can change them. The rate limit
 // mirrors can_send_message (25/min for text); uploads are heavier,
 // so 10/min. The quota is a rolling 24-hour window on the ledger —
@@ -72,7 +93,7 @@ const UPLOAD_RATE_LIMIT_PER_MINUTE = 10;
 const UPLOAD_QUOTA_BYTES_PER_DAY = 100 * 1024 * 1024; // 100 MB
 const UPLOAD_QUOTA_WINDOW_MS = 24 * 60 * 60 * 1000;
 
-type MediaKind = "image" | "file" | "voice";
+type MediaKind = "image" | "file" | "voice" | "video";
 
 interface SniffedFile {
   mimeType: string;
@@ -145,16 +166,30 @@ function sniffFileType(bytes: Uint8Array, fileName: string): SniffedFile | null 
   if (asciiAt(bytes, 0, 3) === "ID3" || bytesEqual(bytes, 0, 0xff, 0xfb) || bytesEqual(bytes, 0, 0xff, 0xf3) || bytesEqual(bytes, 0, 0xff, 0xf2)) return { mimeType: "audio/mpeg", kind: "voice" };
   if (asciiAt(bytes, 0, 4) === "RIFF" && asciiAt(bytes, 8, 4) === "WAVE") return { mimeType: "audio/wav", kind: "voice" };
   if (asciiAt(bytes, 0, 4) === "OggS") return { mimeType: "audio/ogg", kind: "voice" };
-  if (asciiAt(bytes, 4, 4) === "ftyp" && ["M4A ", "M4B ", "mp42", "isom"].includes(asciiAt(bytes, 8, 4))) return { mimeType: "audio/mp4", kind: "voice" };
+  // ftyp containers: M4A/M4B are audio. The rest are video — MOV is
+  // "qt", MP4 is isom/mp42/avc1/mp41/dash, 3GP is 3gp4/3gp5. Before
+  // 0059, isom/mp42 were misread here as audio/mp4, so an MP4
+  // arrived as a voice note; a MOV ("qt") matched nothing at all
+  // and was refused. WebM stays audio: its EBML magic is shared
+  // with video/webm, and voice notes are audio/webm blobs.
+  if (asciiAt(bytes, 4, 4) === "ftyp") {
+    const brand = asciiAt(bytes, 8, 4);
+    if (brand === "M4A " || brand === "M4B ") return { mimeType: "audio/mp4", kind: "voice" };
+    if (brand === "qt") return { mimeType: "video/quicktime", kind: "video" };
+    if (["isom", "mp42", "avc1", "mp41", "dash", "M4V "].includes(brand)) return { mimeType: "video/mp4", kind: "video" };
+    if (["3gp4", "3gp5", "3gpp"].includes(brand)) return { mimeType: "video/3gpp", kind: "video" };
+  }
 
-  // Plain text / CSV: no magic bytes. Accept only when the bytes are
-  // valid UTF-8 with no NUL byte — a binary file relabelled .txt is
-  // refused by exactly that test.
+  // Plain text / CSV: no magic bytes. Accept only when the WHOLE
+  // file is valid UTF-8 with no NUL byte — a binary file relabelled
+  // .txt is refused by exactly that test. F14 (0062): the old code
+  // judged only the first 8 KB, so content past byte 8,192 was never
+  // checked at all. The file is already capped at 25 MB by the
+  // checks above, so decoding it whole is bounded.
   if (ext === "txt" || ext === "csv") {
-    const head = bytes.slice(0, Math.min(bytes.length, 8192));
-    if (!head.includes(0)) {
+    if (!bytes.includes(0)) {
       try {
-        new TextDecoder("utf-8", { fatal: true }).decode(head);
+        new TextDecoder("utf-8", { fatal: true }).decode(bytes);
         return { mimeType: ext === "csv" ? "text/csv" : "text/plain", kind: "file" };
       } catch {
         return null;
@@ -172,6 +207,55 @@ export async function POST(request: NextRequest) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) {
     return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  }
+
+  // 0058 (F3): a suspended or banned caller cannot upload anything —
+  // the avatar/chat-media write path the audit named. Checked here,
+  // before formData() reads the body, so a refused upload never
+  // buffers a file first. A status read that fails is a 500, not a
+  // guess: fail closed, like the rate-limit error below.
+  const { data: profileRow, error: statusError } = await supabase
+    .from("profiles")
+    .select("account_status")
+    .eq("id", user.id)
+    .maybeSingle();
+  if (statusError) {
+    return NextResponse.json(
+      { error: "Uploads are not available right now" },
+      { status: 500 },
+    );
+  }
+  const accountStatus = (profileRow as { account_status?: string } | null)
+    ?.account_status;
+  if (accountStatus === "suspended") {
+    return NextResponse.json(
+      { error: "Your account is suspended and cannot upload files." },
+      { status: 403 },
+    );
+  }
+  if (accountStatus === "banned") {
+    return NextResponse.json(
+      { error: "Your account is banned and cannot upload files." },
+      { status: 403 },
+    );
+  }
+
+  // F11 — refuse an oversized body BEFORE formData() buffers it.
+  // The old code only checked file.size after the whole body had
+  // already been parsed into memory, so repeated multi-GB POSTs
+  // forced each invocation to buffer the body before refusing it.
+  // A missing Content-Length (chunked transfer) cannot be checked
+  // here — that body still hits the file.size check below. A
+  // Content-Length that LIES low is caught there too.
+  const contentLength = request.headers.get("content-length");
+  if (contentLength !== null) {
+    const declaredLength = Number(contentLength);
+    if (!Number.isFinite(declaredLength) || declaredLength < 0) {
+      return NextResponse.json({ error: "Invalid upload" }, { status: 400 });
+    }
+    if (declaredLength > MAX_UPLOAD_BYTES + MULTIPART_SLACK_BYTES) {
+      return NextResponse.json({ error: "File must be smaller than 25MB." }, { status: 413 });
+    }
   }
 
   let form: FormData;

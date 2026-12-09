@@ -17,8 +17,10 @@
  *   2. The code is verified by the SECURITY DEFINER RPC
  *      verify_admin_recovery_code(), which hashes it server-side,
  *      marks it used in the same statement that finds it
- *      (single-use), and rate-limits server-side (5 failures in
- *      15 minutes). A wrong code never reaches step 3.
+ *      (single-use — atomic UPDATE … WHERE used_at IS NULL
+ *      RETURNING, migration 0063, F16), caps the input at 64
+ *      characters (migration 0063, F15), and rate-limits server-side
+ *      (5 failures in 15 minutes). A wrong code never reaches step 3.
  *   3. Factor removal uses the service-role key (server-only env var
  *      SUPABASE_SERVICE_ROLE_KEY, already set in Vercel for the cron
  *      routes). If the key is not set, the route fails closed with
@@ -61,6 +63,18 @@ export async function POST(request: NextRequest) {
   if (!code) {
     return NextResponse.json(
       { ok: false, error: "Enter a recovery code." },
+      { status: 400 }
+    );
+  }
+
+  // F15 (migration 0063): a real recovery code is 16 characters (19
+  // with the dashes the UI shows). Refuse anything longer before it
+  // is sent to the database to be hashed — an arbitrarily long string
+  // must never reach the hash. 64 leaves room for dashes, spaces
+  // and paste artefacts. The RPC enforces the same cap server-side.
+  if (code.length > 64) {
+    return NextResponse.json(
+      { ok: false, error: "That recovery code is too long. Check it and try again." },
       { status: 400 }
     );
   }
