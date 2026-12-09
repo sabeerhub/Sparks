@@ -98,11 +98,68 @@ export async function authMiddleware(request: NextRequest) {
     }
   );
 
-  const { data: { user } } = await supabase.auth.getUser();
   const path = request.nextUrl.pathname;
   const isPublicRoute = PUBLIC_ROUTES.some(
     (r) => path === r || path.startsWith(r + "/")
   );
+
+  // Performance (2026-12-09): the Supabase session lives ONLY in the
+  // `sb-*-auth-token` cookie — @supabase/ssr reads it from cookies and
+  // from nowhere else. If the request carries no such cookie there is
+  // provably no session, and getUser() below would burn a round trip
+  // to Supabase Auth just to return null. Skip it: public routes pass
+  // straight through, protected routes go to /login — exactly what
+  // the !user branch below would do. A request WITH a cookie (even an
+  // expired one, which getUser() refreshes) is untouched.
+  const hasAuthCookie = request.cookies
+    .getAll()
+    .some((c) => c.name.startsWith("sb-") && c.name.includes("auth-token"));
+  if (!hasAuthCookie) {
+    if (isPublicRoute) {
+      return response;
+    }
+    const redirectUrl = new URL("/login", request.url);
+    redirectUrl.searchParams.set("redirectTo", path);
+    return NextResponse.redirect(redirectUrl);
+  }
+
+  const { data: { user } } = await supabase.auth.getUser();
+
+  // Performance (2026-12-09): the T5, T13 and maintenance reads below
+  // are independent — they only need `user`, already known. They used
+  // to run one after another (up to 4 sequential Supabase round trips
+  // before a signed-in page could render). Start them now, in parallel
+  // with the T5 session check, and await each one exactly where the old
+  // code awaited it, so the decision order and every fail-open rule are
+  // unchanged. The reads have no side effects; if an earlier check
+  // redirects, the started reads are simply abandoned. A transport
+  // failure resolves to "no data" (fail-open) — matching the documented
+  // fail-open design of T5/T13 and the maintenance check — and it also
+  // prevents an unhandled rejection if an earlier check redirects
+  // before the read is awaited.
+  const needsMaintenanceCheck =
+    user &&
+    !isPublicRoute &&
+    path !== "/maintenance" &&
+    !(path === CONTROL_PATH || path.startsWith(CONTROL_PATH + "/"));
+  const profileRowPromise =
+    user && !isPublicRoute
+      ? supabase
+          .from("profiles")
+          .select("deletion_requested_at, account_status")
+          .eq("id", user.id)
+          .maybeSingle()
+          .then(
+            (r) => r,
+            () => ({ data: null, error: new Error("profile read failed") })
+          )
+      : null;
+  const maintenancePromise = needsMaintenanceCheck
+    ? supabase.rpc("get_maintenance_mode").then(
+        (r) => r,
+        () => ({ data: null, error: new Error("maintenance read failed") })
+      )
+    : null;
 
   // T5 — enforce single-device revoke. revokeSession() only sets
   // revoked_at; nothing else in the system reads it, so the check
@@ -163,11 +220,10 @@ export async function authMiddleware(request: NextRequest) {
   // those devices — this check is the second layer, and the one that
   // gives the user the plain ban message instead of a silent logout.
   if (user && !isPublicRoute) {
-    const { data: profileRow } = await supabase
-      .from("profiles")
-      .select("deletion_requested_at, account_status")
-      .eq("id", user.id)
-      .maybeSingle();
+    // Await the read started above, in parallel with the T5 check —
+    // same data, same fail-open rule, no second query.
+    const profileResult = await profileRowPromise;
+    const profileRow = profileResult?.data ?? null;
 
     const typedProfile = profileRow as {
       deletion_requested_at?: string | null;
@@ -317,9 +373,10 @@ export async function authMiddleware(request: NextRequest) {
     path !== "/maintenance" &&
     !(path === CONTROL_PATH || path.startsWith(CONTROL_PATH + "/"))
   ) {
-    const { data: maintenanceOn, error: maintenanceError } = await supabase.rpc(
-      "get_maintenance_mode",
-    );
+    // Await the RPC started above, in parallel with the T5/T13 checks.
+    const maintenanceResult = await maintenancePromise;
+    const maintenanceOn = maintenanceResult?.data ?? null;
+    const maintenanceError = maintenanceResult?.error ?? null;
     if (!maintenanceError && maintenanceOn === true) {
       const { data: isAdmin, error: adminError } = await supabase.rpc("is_admin", {
         p_user: user.id,
