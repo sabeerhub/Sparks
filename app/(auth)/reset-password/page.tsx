@@ -89,13 +89,18 @@ export default function ResetPasswordPage() {
               variant="auth"
               type={showPassword ? "text" : "password"}
               placeholder="New password"
+              aria-label="New password"
+              autoComplete="new-password"
+              className="pr-16"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && handleReset()}
             />
             <button
               type="button"
               onClick={() => setShowPassword((s) => !s)}
-              className="pressable absolute right-4 top-1/2 -translate-y-1/2 text-caption font-medium"
+              aria-label={showPassword ? "Hide password" : "Show password"}
+              className="pressable absolute right-1 top-1/2 -translate-y-1/2 flex min-h-11 items-center px-3 text-caption font-medium"
               style={{ color: "var(--color-blue)" }}
             >
               {showPassword ? "Hide" : "Show"}
@@ -123,8 +128,11 @@ export default function ResetPasswordPage() {
           variant="auth"
           type={showPassword ? "text" : "password"}
           placeholder="Confirm new password"
+          aria-label="Confirm new password"
+          autoComplete="new-password"
           value={confirmPassword}
           onChange={(e) => setConfirmPassword(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && handleReset()}
         />
       </div>
 

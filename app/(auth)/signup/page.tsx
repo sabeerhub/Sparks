@@ -232,6 +232,8 @@ export default function SignupPage() {
           <Input
             variant="auth"
             placeholder="Full Name"
+            aria-label="Full name"
+            autoComplete="name"
             value={fullName}
             onChange={(e) => setFullName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && goNext()}
@@ -240,6 +242,8 @@ export default function SignupPage() {
             variant="auth"
             type="email"
             placeholder="Email address"
+            aria-label="Email address"
+            autoComplete="email"
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && goNext()}
@@ -267,7 +271,7 @@ export default function SignupPage() {
             onKeyDown={(e) => e.key === "Enter" && goNext()}
           />
           <p className="text-caption" style={{ color: "var(--color-gray-1)" }}>
-            Tap the field to pick the date you were born.
+            Pick the date you were born.
           </p>
         </div>
       )}
@@ -279,6 +283,8 @@ export default function SignupPage() {
             <Input
               variant="auth"
               placeholder="@username"
+              aria-label="Username"
+              autoComplete="username"
               value={username}
               onChange={(e) => setUsername(e.target.value.replace(/^@/, ""))}
               onKeyDown={(e) => e.key === "Enter" && goNext()}
@@ -302,6 +308,9 @@ export default function SignupPage() {
                 variant="auth"
                 type={showPassword ? "text" : "password"}
                 placeholder="Password"
+                aria-label="Password"
+                autoComplete="new-password"
+                className="pr-16"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 onKeyDown={(e) => e.key === "Enter" && goNext()}
@@ -309,7 +318,8 @@ export default function SignupPage() {
               <button
                 type="button"
                 onClick={() => setShowPassword((s) => !s)}
-                className="pressable absolute right-4 top-1/2 -translate-y-1/2 text-caption font-medium"
+                aria-label={showPassword ? "Hide password" : "Show password"}
+                className="pressable absolute right-1 top-1/2 -translate-y-1/2 flex min-h-11 items-center px-3 text-caption font-medium"
                 style={{ color: "var(--color-blue)" }}
               >
                 {showPassword ? "Hide" : "Show"}
@@ -321,6 +331,8 @@ export default function SignupPage() {
             variant="auth"
             type={showPassword ? "text" : "password"}
             placeholder="Confirm Password"
+            aria-label="Confirm password"
+            autoComplete="new-password"
             value={confirmPassword}
             onChange={(e) => setConfirmPassword(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && goNext()}
@@ -336,9 +348,11 @@ export default function SignupPage() {
             (<span className="font-semibold" style={{ color: "var(--color-black)" }}>@{username.trim().toLowerCase()}</span>).
             Tap the back arrow above if anything needs changing.
           </p>
-          {/* v1.11.0 terms gate, unchanged: the button is disabled AND
-              visibly blurred/greyed while unticked, and handleSignUp
-              also refuses to submit without it — no way through unticked. */}
+          {/* v1.11.0 terms gate, unchanged: the button is disabled
+              while unticked, and handleSignUp also refuses to submit
+              without it — no way through unticked. Per Mustapha
+              (2026-12-09): show blur on the button while unticked,
+              so it reads as locked until the box is ticked. */}
           {/* v1.12.1 — ROOT CAUSE FIX: the Terms/Privacy links used to live
               INSIDE this <label>, so on a phone the tap fired the label's
               activation behaviour (toggle the checkbox) and never
@@ -349,15 +363,21 @@ export default function SignupPage() {
               open in a new tab so the 5-step flow (and everything typed
               into it) stays alive underneath — navigating away would
               unmount the flow and lose it. */}
-          <div className="flex items-start gap-3 mt-5">
-            <input
-              id="agree-terms"
-              type="checkbox"
-              checked={agreedToTerms}
-              onChange={(e) => setAgreedToTerms(e.target.checked)}
-              className="mt-0.5 w-4 h-4 rounded flex-shrink-0 cursor-pointer"
-              style={{ accentColor: "var(--color-blue)" }}
-            />
+          <div className="flex items-start gap-1 mt-5">
+            {/* 44px tap target for the tick: the visible box stays 20px,
+                the wrapper is the full 44x44 hit area. The Terms/Privacy
+                links stay OUTSIDE any label, so tapping them navigates
+                instead of toggling the box (v1.12.1 fix, kept). */}
+            <label htmlFor="agree-terms" aria-label="Agree to the Terms of Service" className="w-11 h-11 -ml-3 -mt-2.5 flex items-center justify-center cursor-pointer flex-shrink-0">
+              <input
+                id="agree-terms"
+                type="checkbox"
+                checked={agreedToTerms}
+                onChange={(e) => setAgreedToTerms(e.target.checked)}
+                className="w-5 h-5 rounded cursor-pointer"
+                style={{ accentColor: "var(--color-blue)" }}
+              />
+            </label>
             <span className="text-caption leading-relaxed" style={{ color: "var(--color-gray-1)" }}>
               <label htmlFor="agree-terms" className="cursor-pointer">I agree to the</label>{" "}
               <Link href="/terms" target="_blank" rel="noopener noreferrer" className="pressable" style={{ color: "var(--color-blue)" }}>Terms of Service</Link> and{" "}

@@ -1,10 +1,16 @@
 "use client";
 
-import { Suspense, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AuthShell } from "@/components/auth/AuthShell";
 import { Button } from "@/components/ui/Button";
 import { useAuth } from "@/hooks/useAuth";
+
+// After a successful resend, wait this long before another one can
+// be sent — without it the button could be tapped over and over and
+// flood the inbox (and the mail service). The server has its own
+// limits too; this is the visible half.
+const RESEND_COOLDOWN_SECONDS = 60;
 
 function VerifyEmailContent() {
   const router = useRouter();
@@ -14,15 +20,32 @@ function VerifyEmailContent() {
 
   const [resending, setResending] = useState(false);
   const [resent, setResent] = useState(false);
+  const [cooldown, setCooldown] = useState(0);
   const [error, setError] = useState<string | null>(null);
 
+  // Count the resend cooldown down, one second at a time.
+  useEffect(() => {
+    if (cooldown <= 0) return;
+    const timer = window.setTimeout(() => setCooldown((c) => c - 1), 1000);
+    return () => window.clearTimeout(timer);
+  }, [cooldown]);
+
   const handleResend = async () => {
-    if (!email) return;
+    // No email on the page (opened directly, not from signup):
+    // there is nothing to resend to. Say so instead of silently
+    // doing nothing — the old code returned here with the button
+    // still looking alive, a dead button.
+    if (!email) {
+      setError("We don't know which email to resend to. Go back to signup and try again.");
+      return;
+    }
+    if (cooldown > 0) return;
     setResending(true);
     setError(null);
     try {
       await resendVerificationEmail(email);
       setResent(true);
+      setCooldown(RESEND_COOLDOWN_SECONDS);
     } catch (err) {
       let message = "Could not resend. Try again in a moment.";
       if (err && typeof err === "object" && "message" in err) {
@@ -41,10 +64,19 @@ function VerifyEmailContent() {
         <div className="w-20 h-20 rounded-3xl flex items-center justify-center mb-5" style={{ background: "var(--color-blue-light)" }}>
           <MailIcon />
         </div>
-        <p className="text-caption leading-relaxed" style={{ color: "var(--color-gray-1)" }}>
-          We sent a verification link to
-        </p>
-        {email && <p className="text-caption font-semibold mt-1 mb-2">{email}</p>}
+        {email ? (
+          <>
+            <p className="text-caption leading-relaxed" style={{ color: "var(--color-gray-1)" }}>
+              We sent a verification link to
+            </p>
+            <p className="text-caption font-semibold mt-1 mb-2">{email}</p>
+          </>
+        ) : (
+          <p className="text-caption leading-relaxed" style={{ color: "var(--color-gray-1)" }}>
+            We couldn&apos;t tell which email to verify — this page is
+            normally opened straight from signup.
+          </p>
+        )}
         <p className="text-caption leading-relaxed" style={{ color: "var(--color-gray-1)" }}>
           Click the link in the email to verify your account, then come back to log in.
           No email yet? Check spam, then resend.
@@ -58,10 +90,10 @@ function VerifyEmailContent() {
       {error && (
         <p className="text-caption mt-4 font-medium text-center" style={{ color: "var(--color-red)" }}>{error}</p>
       )}
-      <Button variant="secondary" fullWidth shape="rounded" loading={resending} onClick={handleResend} className="mt-6">
-        Resend verification email
+      <Button variant="secondary" fullWidth shape="rounded" loading={resending} disabled={cooldown > 0} onClick={handleResend} className="mt-6">
+        {cooldown > 0 ? `Resend again in ${cooldown}s` : "Resend verification email"}
       </Button>
-      <button onClick={() => router.push("/login")} className="pressable mt-4 w-full text-caption font-medium" style={{ color: "var(--color-blue)" }}>
+      <button onClick={() => router.push("/login")} className="pressable mt-4 min-h-11 w-full text-caption font-medium" style={{ color: "var(--color-blue)" }}>
         Back to Log In
       </button>
     </>

@@ -65,7 +65,7 @@ export function AuthShell({ title, subtitle, children, footer, stepLabel, stepDo
                     type="button"
                     onClick={onBack}
                     aria-label="Back"
-                    className="pressable -ml-2 p-2 rounded-full"
+                    className="pressable -ml-2 flex h-11 w-11 items-center justify-center rounded-full"
                     style={{ color: "var(--color-black)" }}
                   >
                     <ChevronLeft size={22} />

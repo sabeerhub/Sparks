@@ -60,7 +60,7 @@ export default function WelcomePage() {
           </div>
 
           <div className="flex justify-end mb-2">
-            <button onClick={() => router.push("/onboarding/profile-setup")} className="pressable text-caption font-semibold" style={{ color: "var(--color-blue)" }}>
+            <button onClick={() => router.push("/onboarding/profile-setup")} className="pressable flex min-h-11 items-center px-3 -mr-3 text-caption font-semibold" style={{ color: "var(--color-blue)" }}>
               Skip
             </button>
           </div>
@@ -93,9 +93,13 @@ export default function WelcomePage() {
                 key={i}
                 onClick={() => setStep(i)}
                 aria-label={`Go to slide ${i + 1}`}
-                className="h-2 rounded-full transition-all pressable"
-                style={{ width: step === i ? 20 : 8, background: step === i ? "var(--color-blue)" : "var(--color-gray-3)" }}
-              />
+                className="pressable flex h-11 w-8 items-center justify-center"
+              >
+                <span
+                  className="h-2 rounded-full transition-all"
+                  style={{ width: step === i ? 20 : 8, background: step === i ? "var(--color-blue)" : "var(--color-gray-3)" }}
+                />
+              </button>
             ))}
           </div>
           <Button fullWidth shape="rounded" onClick={next}>

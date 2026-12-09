@@ -66,14 +66,19 @@ export default function ProfileSetupPage() {
         <Input
           variant="auth"
           placeholder="Full Name"
+          aria-label="Full name"
+          autoComplete="name"
           value={fullName}
           onChange={(e) => setFullName(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && handleContinue()}
         />
         <Input
           variant="auth"
           placeholder="Bio (optional)"
+          aria-label="Bio, optional"
           value={bio}
           onChange={(e) => setBio(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && handleContinue()}
         />
       </div>
 

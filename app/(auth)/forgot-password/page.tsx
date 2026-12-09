@@ -42,7 +42,7 @@ export default function ForgotPasswordPage() {
         title="Check your email"
         subtitle="We sent a password reset link"
         footer={
-          <button onClick={() => router.push("/login")} className="pressable text-caption font-medium" style={{ color: "var(--color-blue)" }}>
+          <button onClick={() => router.push("/login")} className="pressable min-h-11 px-4 text-caption font-medium" style={{ color: "var(--color-blue)" }}>
             Back to Log In
           </button>
         }
@@ -80,7 +80,7 @@ export default function ForgotPasswordPage() {
         </p>
       }
     >
-      <button onClick={() => router.push("/login")} className="pressable flex items-center gap-1 text-caption font-medium mb-5" style={{ color: "var(--color-blue)" }} aria-label="Back to log in">
+      <button onClick={() => router.push("/login")} className="pressable flex min-h-11 items-center gap-1 px-2 -ml-2 text-caption font-medium mb-5" style={{ color: "var(--color-blue)" }} aria-label="Back to log in">
         <BackIcon /> Back
       </button>
 
@@ -88,6 +88,8 @@ export default function ForgotPasswordPage() {
         variant="auth"
         type="email"
         placeholder="Email address"
+        aria-label="Email address"
+        autoComplete="email"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
         onKeyDown={(e) => e.key === "Enter" && handleSubmit()}

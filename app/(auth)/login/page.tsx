@@ -39,7 +39,6 @@ export default function LoginPage() {
   const [identifier, setIdentifier] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   // A closed account that just signed in (90-day grace period, T13).
@@ -61,6 +60,16 @@ export default function LoginPage() {
   const banned =
     typeof window !== "undefined" &&
     new URLSearchParams(window.location.search).get("banned") === "1";
+
+  // A link the user clicked (email verification or password reset)
+  // that did not work — the callback sends them here with
+  // ?error=auth_failed or ?error=invalid_callback. Until now nothing
+  // read that param, so the person landed on a bare login screen
+  // with no idea what went wrong. Show it plainly, with the next step.
+  const callbackError =
+    typeof window !== "undefined" &&
+    (new URLSearchParams(window.location.search).get("error") === "auth_failed" ||
+      new URLSearchParams(window.location.search).get("error") === "invalid_callback");
 
   const handleSignIn = async () => {
     const trimmed = identifier.trim();
@@ -219,7 +228,24 @@ export default function LoginPage() {
 
       {banned && (
         <div className="rounded-xl px-4 py-3 mb-5 text-body font-medium" style={{ background: "rgba(255,59,48,0.08)", color: "var(--color-red)" }}>
-          This account has been banned. Contact support to appeal.
+          This account has been banned.{" "}
+          <Link href="/support" className="font-semibold underline" style={{ color: "var(--color-blue)" }}>
+            Contact support to appeal
+          </Link>
+          .
+        </div>
+      )}
+
+      {callbackError && (
+        <div className="rounded-xl px-4 py-3 mb-5 text-body" style={{ background: "rgba(255,59,48,0.08)", color: "var(--color-red)" }}>
+          <p className="font-medium">That link didn&apos;t work or has expired.</p>
+          <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>
+            Please request a new one —{" "}
+            <Link href="/forgot-password" className="font-semibold" style={{ color: "var(--color-blue)" }}>
+              reset your password
+            </Link>{" "}
+            or sign up again to get a fresh verification email.
+          </p>
         </div>
       )}
 
@@ -233,6 +259,8 @@ export default function LoginPage() {
         <Input
           variant="auth"
           placeholder="Email or username"
+          aria-label="Email or username"
+          autoComplete="username"
           value={identifier}
           onChange={(e) => setIdentifier(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && handleSignIn()}
@@ -244,6 +272,9 @@ export default function LoginPage() {
             variant="auth"
             type={showPassword ? "text" : "password"}
             placeholder="Password"
+            aria-label="Password"
+            autoComplete="current-password"
+            className="pr-16"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleSignIn()}
@@ -251,7 +282,8 @@ export default function LoginPage() {
           <button
             type="button"
             onClick={() => setShowPassword((s) => !s)}
-            className="pressable absolute right-4 top-1/2 -translate-y-1/2 text-caption font-medium"
+            aria-label={showPassword ? "Hide password" : "Show password"}
+            className="pressable absolute right-1 top-1/2 -translate-y-1/2 flex min-h-11 items-center px-3 text-caption font-medium"
             style={{ color: "var(--color-blue)" }}
           >
             {showPassword ? "Hide" : "Show"}
@@ -282,26 +314,10 @@ export default function LoginPage() {
         </Link>
       </div>
 
-      <div className="flex items-center gap-3 my-5" aria-hidden="true">
-        <div className="h-px flex-1" style={{ background: "var(--hairline)" }} />
-        <span className="text-caption font-semibold" style={{ color: "var(--color-gray-1)" }}>OR</span>
-        <div className="h-px flex-1" style={{ background: "var(--hairline)" }} />
-      </div>
-
-      {/* Remember me stays — it is existing behaviour, just quieter now,
-          centred under the divider instead of sharing a row. */}
-      <div className="flex justify-center">
-        <label className="flex items-center gap-2 text-caption cursor-pointer">
-          <input
-            type="checkbox"
-            checked={rememberMe}
-            onChange={(e) => setRememberMe(e.target.checked)}
-            className="w-4 h-4 rounded"
-            style={{ accentColor: "var(--color-blue)" }}
-          />
-          <span style={{ color: "var(--color-gray-1)" }}>Remember me</span>
-        </label>
-      </div>
+      {/* "Remember me" was removed: the checkbox never did anything —
+          the sign-in call never received it, so ticking it changed
+          nothing. A control that looks alive but does nothing is a
+          fake — cut it rather than keep pretending. */}
     </AuthShell>
   );
 }

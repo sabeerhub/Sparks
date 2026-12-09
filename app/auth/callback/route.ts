@@ -14,7 +14,7 @@
  *      password. The session here is a short-lived recovery token.
  *
  *   3. OAuth sign-in (code / pkce flow):
- *      Kept for future Google OAuth use. Routes to /signup/profile-setup
+ *      Kept for future Google OAuth use. Routes to /onboarding/profile-setup
  *      for brand-new accounts or /chats for returning ones.
  */
 
@@ -108,6 +108,9 @@ export async function GET(request: NextRequest) {
   }
 
   // OAuth / generic: route to profile setup (new) or chats (returning).
+  // NOTE: this used to point at /signup/profile-setup, which does not
+  // exist — a brand-new OAuth user landed on a 404. The real page is
+  // /onboarding/profile-setup (step 3 of the onboarding flow).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data: existingProfile } = await (supabase.from("profiles") as any)
     .select("id")
@@ -119,6 +122,6 @@ export async function GET(request: NextRequest) {
   }
 
   return NextResponse.redirect(
-    existingProfile ? `${origin}/chats` : `${origin}/signup/profile-setup`
+    existingProfile ? `${origin}/chats` : `${origin}/onboarding/profile-setup`
   );
 }
