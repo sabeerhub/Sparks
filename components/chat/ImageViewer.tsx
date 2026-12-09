@@ -17,6 +17,7 @@
 import { useState, useRef, useEffect, useCallback } from "react";
 import { X, Download, Share2, ChevronLeft, ChevronRight, Loader2, Check } from "lucide-react";
 import { getMediaUrl } from "@/services/media-service";
+import { downloadSignedFile } from "@/components/chat/fileDownload";
 
 export interface ViewerImage {
   /** Storage path (resolved to a signed URL on demand). */
@@ -278,25 +279,13 @@ export function ImageViewer({ images, index: startIndex, onClose }: ImageViewerP
   const handleDownload = async () => {
     if (!currentUrl || !current || downloading) return;
     setDownloading(true);
-    try {
-      const res = await fetch(currentUrl);
-      if (!res.ok) throw new Error("fetch failed");
-      const blob = await res.blob();
-      const objectUrl = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = objectUrl;
-      a.download = current.fileName || "image";
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(objectUrl), 5000);
+    // Blob download only — never window.open(url): that would show
+    // the raw signed URL in a tab.
+    const ok = await downloadSignedFile(currentUrl, current.fileName || "image");
+    setDownloading(false);
+    if (ok) {
       setSavedNote("Saved");
       setTimeout(() => setSavedNote(""), 2000);
-    } catch {
-      // If the direct download is blocked, open the image so it can still be saved.
-      window.open(currentUrl, "_blank", "noopener");
-    } finally {
-      setDownloading(false);
     }
   };
 

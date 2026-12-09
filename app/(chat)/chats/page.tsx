@@ -50,6 +50,7 @@ function SearchSectionLabel({ children }: { children: string }) {
 function messageHitLabel(hit: GlobalMessageHit): string {
   if (hit.contentType === "image") return "Photo";
   if (hit.contentType === "voice") return "Voice message";
+  if (hit.contentType === "video") return "Video";
   if (hit.contentType === "file") return hit.text || "File";
   return hit.text;
 }

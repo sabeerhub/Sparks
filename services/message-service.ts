@@ -351,6 +351,10 @@ function mimeFromFileName(fileName: string, contentType: DecryptedMessage["conte
     txt: "text/plain",
     csv: "text/csv",
     zip: "application/zip",
+    mov: "video/quicktime",
+    mp4: "video/mp4",
+    m4v: "video/mp4",
+    xlsx: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   };
   return byExt[ext] ?? "application/octet-stream";
 }

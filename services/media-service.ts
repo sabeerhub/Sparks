@@ -26,10 +26,11 @@ const supabase = createClient();
 
 export const MAX_MEDIA_BYTES = 25 * 1024 * 1024; // 25MB
 
-export type MediaKind = "image" | "file" | "voice";
+export type MediaKind = "image" | "file" | "voice" | "video";
 
 function kindFromMimeType(mimeType: string): MediaKind {
   if (mimeType.startsWith("image/")) return "image";
+  if (mimeType.startsWith("video/")) return "video";
   if (mimeType.startsWith("audio/")) return "voice";
   return "file";
 }

@@ -445,6 +445,7 @@ export default function ChatThreadPage() {
     if (m.deleted_at) return "Message deleted";
     if (m.content_type === "image") return "Photo";
     if (m.content_type === "voice") return "Voice message";
+    if (m.content_type === "video") return "Video";
     if (m.content_type === "file") return m.text || "File";
     return m.text;
   };
@@ -463,13 +464,13 @@ export default function ChatThreadPage() {
           a ~350px strip while outgoing bubbles pinned to the far right
           edge and the composer stretched ~1300px wide. */}
       <div className="mx-auto w-full max-w-[880px] flex flex-col flex-1 min-h-0">
-      <div className="frosted-header flex items-center justify-between px-4 py-2 flex-shrink-0">
+      <div className="frosted-header flex items-center justify-between px-3 md:px-4 py-2 flex-shrink-0">
         <div className="flex items-center gap-2 min-w-0">
           <button onClick={() => router.push("/chats")} aria-label="Back" className="w-11 h-11 -ml-2 rounded-full flex items-center justify-center flex-shrink-0 md:hidden active:bg-white/60 active:scale-95 transition-all duration-200">
             <ArrowLeft size={22} color="var(--color-blue)" strokeWidth={2} />
           </button>
           {otherUser ? (
-            <button onClick={() => isSelfChat ? router.push("/profile") : router.push(`/profile/${otherUser.id}`)} className="flex items-center gap-2 min-w-0">
+            <button onClick={() => isSelfChat ? router.push("/profile") : router.push(`/profile/${otherUser.id}`)} aria-label={isSelfChat ? "Open Saved Messages" : `Open ${otherUser.full_name}'s profile`} className="flex items-center gap-2 min-w-0 min-h-11">
               <Avatar name={otherUser.full_name} src={otherUser.avatar_url} size={36} online={!isSelfChat && otherUserOnline} />
               <div className="min-w-0 text-left">
                 <div className="text-body font-semibold truncate">{isSelfChat ? "Saved Messages" : otherUser.full_name}</div>
@@ -517,6 +518,7 @@ export default function ChatThreadPage() {
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="Search in this chat"
             autoFocus
+            enterKeyHint="search"
             aria-label="Search in this chat"
             className="flex-1 min-w-0 outline-none text-body bg-transparent"
           />
@@ -543,7 +545,7 @@ export default function ChatThreadPage() {
       <div
         ref={scrollRef}
         onScroll={handleScroll}
-        className="flex-1 overflow-y-auto overscroll-contain px-4 py-4"
+        className="flex-1 overflow-y-auto overflow-x-hidden overscroll-contain px-4 py-4"
         style={{
           // A whisper of blue at the top of the message area, so the
           // glass bubbles and the frosted header blur something real
@@ -638,7 +640,7 @@ export default function ChatThreadPage() {
               </div>
             </div>
           </div>
-          <button onClick={() => setReplyTo(null)} className="text-caption font-semibold flex-shrink-0" style={{ color: "var(--color-blue)" }}>Cancel</button>
+          <button onClick={() => setReplyTo(null)} aria-label="Cancel reply" className="text-caption font-semibold flex-shrink-0 min-h-11 inline-flex items-center px-2 -my-2" style={{ color: "var(--color-blue)" }}>Cancel</button>
         </div>
       )}
 

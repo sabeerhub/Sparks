@@ -159,7 +159,7 @@ export interface EncryptedMessageRow {
   content: string | null;
   ciphertext: string | null;
   iv: string | null;
-  content_type: "text" | "image" | "file" | "voice";
+  content_type: "text" | "image" | "file" | "voice" | "video";
   media_path: string | null;
   reply_to_id: string | null;
   // v1.5.1: true when this message was forwarded from another chat.
@@ -176,7 +176,7 @@ export interface DecryptedMessage {
   chat_id: string;
   sender_id: string;
   text: string;
-  content_type: "text" | "image" | "file" | "voice";
+  content_type: "text" | "image" | "file" | "voice" | "video";
   media_url?: string;
   reply_to_id: string | null;
   // v1.5.1: true when this message was forwarded from another chat.

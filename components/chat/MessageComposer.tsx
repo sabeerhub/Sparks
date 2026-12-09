@@ -4,7 +4,7 @@
 "use client";
 
 import { useState, useRef, useEffect } from "react";
-import { Paperclip, Smile, Send, Mic, Trash2, Lock, ChevronLeft, Image as ImageIcon, FileText, X } from "lucide-react";
+import { Paperclip, Smile, Send, Mic, Trash2, Lock, ChevronLeft, Image as ImageIcon, FileText, Video as VideoIcon, X } from "lucide-react";
 import { sendMediaMessage, MAX_MEDIA_BYTES } from "@/services/media-service";
 import { chatCache } from "@/lib/storage";
 
@@ -144,14 +144,16 @@ export function MessageComposer({ chatId, onSend, onTyping }: MessageComposerPro
 
   const handleAttachClick = () => setShowAttach(true);
 
-  const chooseAttach = (kind: "photo" | "document") => {
+  const chooseAttach = (kind: "photo" | "document" | "video") => {
     setShowAttach(false);
     const input = fileInputRef.current;
     if (!input) return;
     input.accept =
       kind === "photo"
         ? "image/*"
-        : "application/pdf,.doc,.docx,.zip,.rar,.txt,.csv,.xlsx";
+        : kind === "video"
+          ? "video/*,.mov,.mp4"
+          : "application/pdf,.doc,.docx,.zip,.rar,.txt,.csv,.xlsx";
     input.click();
   };
 
@@ -543,6 +545,7 @@ export function MessageComposer({ chatId, onSend, onTyping }: MessageComposerPro
             }}
             placeholder="Message..."
             aria-label="Message"
+            enterKeyHint="send"
             className="composer-textarea flex-1 outline-none text-body bg-transparent resize-none overflow-y-auto"
             style={{
               color: "var(--color-black)",
@@ -591,9 +594,10 @@ export function MessageComposer({ chatId, onSend, onTyping }: MessageComposerPro
 
 /** The attach sheet's rows, shared by the phone sheet and the desktop
     popover. Plain words only, no emoji — system labels stay plain. */
-function AttachSheetBody({ onChoose, onClose }: { onChoose: (kind: "photo" | "document") => void; onClose: () => void }) {
+function AttachSheetBody({ onChoose, onClose }: { onChoose: (kind: "photo" | "document" | "video") => void; onClose: () => void }) {
   const rows = [
     { kind: "photo" as const, icon: ImageIcon, label: "Photo" },
+    { kind: "video" as const, icon: VideoIcon, label: "Video" },
     { kind: "document" as const, icon: FileText, label: "Document" },
   ];
   return (

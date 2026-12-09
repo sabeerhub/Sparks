@@ -8,7 +8,7 @@
  */
 "use client";
 
-import { useState } from "react";
+import { useState, useRef } from "react";
 import type { DecryptedMessage, MessageReaction } from "@/types";
 import { formatMessageTime, truncatePreview } from "@/utils/helpers";
 import { MessageContextMenu } from "./MessageContextMenu";
@@ -130,6 +130,10 @@ export function MessageBubble({
   // `bottom-full` popover grew upward from the message's top edge and
   // sat over the image above it).
   const [menuAnchor, setMenuAnchor] = useState<{ x: number; y: number } | null>(null);
+  // Mobile long-press: timer + where the finger started, so a scroll
+  // (finger moves) cancels the press instead of opening the menu.
+  const longPressTimer = useRef<number | null>(null);
+  const longPressStart = useRef<{ x: number; y: number } | null>(null);
   // "Seen by" readers for the long-press menu — loaded only when the
   // menu opens, never for every bubble on screen.
   const [readers, setReaders] = useState<MessageReader[] | null>(null);
@@ -206,7 +210,7 @@ export function MessageBubble({
           <ForwardIcon color="var(--color-gray-1)" />
         </button>
       </div>
-      <div className="max-w-[78%] sm:max-w-md">
+      <div className="max-w-[78%] sm:max-w-md min-w-0">
         {message.is_forwarded && (
           <div className={`flex items-center gap-1 mb-1 px-1 ${isMine ? "justify-end" : "justify-start"}`}>
             <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="var(--color-gray-1)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
@@ -224,10 +228,48 @@ export function MessageBubble({
             openMenu(e);
           }}
           onDoubleClick={(e) => openMenu(e)}
+          // Mobile standard is long-press, not double-tap: on a phone
+          // a long-press never fired contextmenu, so the menu was only
+          // reachable by double-tap — undiscoverable. Pointer-based
+          // long-press (550ms, cancelled by moving >10px so scrolling
+          // still works). The wrapper has no onClick, so no tap is
+          // stolen; normal taps do nothing here, as before.
+          onPointerDown={(e) => {
+            if (e.pointerType === "mouse") return;
+            const x = e.clientX;
+            const y = e.clientY;
+            longPressStart.current = { x, y };
+            longPressTimer.current = window.setTimeout(() => {
+              longPressTimer.current = null;
+              setMenuAnchor({ x, y });
+              openMenu();
+            }, 550);
+          }}
+          onPointerMove={(e) => {
+            const start = longPressStart.current;
+            if (!start || !longPressTimer.current) return;
+            if (Math.abs(e.clientX - start.x) > 10 || Math.abs(e.clientY - start.y) > 10) {
+              window.clearTimeout(longPressTimer.current);
+              longPressTimer.current = null;
+            }
+          }}
+          onPointerUp={() => {
+            if (longPressTimer.current) {
+              window.clearTimeout(longPressTimer.current);
+              longPressTimer.current = null;
+            }
+          }}
+          onPointerCancel={() => {
+            if (longPressTimer.current) {
+              window.clearTimeout(longPressTimer.current);
+              longPressTimer.current = null;
+            }
+          }}
+          style={{ WebkitTouchCallout: "none" }}
         >
           {isMedia ? (
             <MediaContent
-              contentType={message.content_type as "image" | "file" | "voice"}
+              contentType={message.content_type as "image" | "file" | "voice" | "video"}
               mediaPath={message.media_url as string}
               fileName={message.text || "File"}
               isMine={isMine}
@@ -265,20 +307,20 @@ export function MessageBubble({
                 className="w-full bg-transparent outline-none resize-none text-body"
                 style={{ color: isMine ? "#fff" : "var(--color-black)" }}
               />
-              <div className="flex items-center justify-end gap-3 mt-2">
+              <div className="flex items-center justify-end gap-1 mt-2">
                 <button
                   onClick={() => {
                     setDraft(message.text);
                     setEditing(false);
                   }}
-                  className="text-caption font-semibold"
+                  className="text-caption font-semibold min-h-11 inline-flex items-center px-2 -my-2"
                   style={{ color: isMine ? "rgba(255,255,255,0.8)" : "var(--color-gray-1)" }}
                 >
                   Cancel
                 </button>
                 <button
                   onClick={saveEdit}
-                  className="text-caption font-semibold"
+                  className="text-caption font-semibold min-h-11 inline-flex items-center px-2 -my-2"
                   style={{ color: isMine ? "#fff" : "var(--color-blue)" }}
                 >
                   Save
@@ -287,7 +329,12 @@ export function MessageBubble({
             </div>
           ) : (
             <div
-              className="text-body text-left w-full shadow-sm"
+              // Phone standard: a message keeps its line breaks (no
+              // whitespace-pre-wrap meant every multi-line message
+              // collapsed to one line) and a long word or link wraps
+              // inside the bubble instead of running off the screen
+              // (there was no break-words anywhere in the thread).
+              className="text-body text-left w-full shadow-sm whitespace-pre-wrap break-words"
               style={{
                 background: isMine ? "var(--color-blue)" : "var(--color-bubble-theirs)",
                 backdropFilter: isMine ? undefined : "blur(12px) saturate(160%)",
@@ -380,7 +427,9 @@ export function MessageBubble({
             <button
               onClick={onRetry}
               disabled={!onRetry}
-              className="text-caption font-semibold disabled:opacity-60"
+              // The retry tap target was just the text (~18px tall).
+              // 44px hit area, same red words, no layout change.
+              className="text-caption font-semibold disabled:opacity-60 min-h-11 inline-flex items-center px-1 -my-2"
               style={{ color: "var(--color-red)" }}
             >
               Failed to send — tap to retry
