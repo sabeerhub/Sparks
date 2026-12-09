@@ -557,7 +557,7 @@ textarea:focus-visible {
 .auth-input:focus {
   border-color: var(--color-blue);
   background: var(--color-surface);
-  box-shadow: 0 0 0 4px rgba(0, 122, 255, 0.12);
+  box-shadow: 0 0 0 4px rgba(0, 122, 255, 0.25);
 }
 
 /* Composer placeholder: clean grey text, no box around it. */
