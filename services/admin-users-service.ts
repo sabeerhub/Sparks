@@ -21,9 +21,11 @@
  * Action RPCs: admin_warn_user, admin_suspend_user, admin_ban_user,
  * admin_unban_user, admin_revoke_user_sessions. The sensitive four
  * (suspend, ban, unban, revoke) require a fresh sign-in within 10
- * minutes, enforced server-side — the detail page calls
- * reauthenticateAdmin() (password, same pattern as
- * services/account-service.ts) before calling them.
+ * minutes AND an AAL2 session, enforced server-side — the detail
+ * page calls reauthenticateAdminStepUp() (password + authenticator
+ * code, services/admin-mfa-service.ts) before calling them. A
+ * password-only re-auth is NOT enough since 0058/F1: it drops the
+ * session to AAL1 and the RPCs refuse it (G12, migration 0065).
  *
  * admin_get_user_reports is Phase 4's RPC (0041, not built yet): the
  * wrapper calls it and returns an empty history on ANY error, so the
@@ -750,41 +752,6 @@ export async function setAccountCategory(
   if (data !== "changed") {
     throwDirectVerifiedCode(typeof data === "string" ? data : null);
   }
-}
-
-/**
- * Password re-auth before a sensitive admin action — the T8 pattern
- * from services/account-service.ts: sign in again with the admin's
- * own email (read from their session, never from input) + the
- * current password they type. A fresh sign-in is what makes the
- * server-side 10-minute check pass. A wrong password throws a
- * generic error that does not leak whether the email exists.
- *
- * Side effect, stated plainly: signing in with password only drops
- * the session from AAL2 to AAL1 (GoTrue mints the new session at
- * password level). The action itself still completes, and the next
- * page navigation sends the admin to the MFA challenge to elevate
- * again — one extra code entry, by design of the MFA gate.
- */
-export async function reauthenticateAdmin(currentPassword: string): Promise<void> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user || !user.email) throw new Error("Not authenticated");
-
-  const providers = (user.app_metadata?.providers as string[] | undefined) ?? [];
-  if (providers.length > 0 && !providers.includes("email")) {
-    throw new Error(
-      "Your account signs in with Google and has no password yet. Use “Forgot password” on the login screen to set one first, then try again.",
-    );
-  }
-
-  if (!currentPassword) throw new Error("Enter your current password.");
-  const { error } = await supabase.auth.signInWithPassword({
-    email: user.email,
-    password: currentPassword,
-  });
-  if (error) throw new Error("Current password is incorrect.");
 }
 
 // ─── CSV export helpers ─────────────────────────────────────────────────────

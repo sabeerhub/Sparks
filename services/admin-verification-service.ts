@@ -39,6 +39,7 @@
  */
 
 import { createClient } from "@/lib/supabase";
+import { reauthenticateAdminStepUp } from "@/services/admin-mfa-service";
 import { VERIFICATION_EVIDENCE_BUCKET } from "@/lib/verification-policy";
 import type {
   AdminVerificationQueueItem,
@@ -215,38 +216,21 @@ export async function listVerificationRequests(
 }
 
 /**
- * Re-authenticates the admin with their own password (account-service
- * pattern) so the JWT's auth_time is fresh for the RPC's 10-minute
- * check. A Google-only account has no password: it is refused with a
- * plain message instead of silently skipping the check.
- */
-async function reauthenticateAdmin(currentPassword: string): Promise<void> {
-  const { data: { user } } = await supabase.auth.getUser();
-  if (!user || !user.email) throw new Error("Not authenticated");
-  const providers = (user.app_metadata?.providers as string[] | undefined) ?? [];
-  if (providers.length > 0 && !providers.includes("email")) {
-    throw new Error("Your account signs in with Google and has no password yet. Use “Forgot password” on the login screen to set one first, then decide here.");
-  }
-  if (!currentPassword) throw new Error("Enter your current password.");
-  const { error } = await supabase.auth.signInWithPassword({
-    email: user.email,
-    password: currentPassword,
-  });
-  if (error) throw new Error("Current password is incorrect.");
-}
-
-/**
- * Approve / decline / ask for more evidence. Re-authenticates with
- * the password first, then calls the RPC. Returns the decision the
- * server recorded ('approved' | 'declined' | 'more_evidence').
+ * Approve / decline / ask for more evidence. Steps up with password
+ * + authenticator code first (G12, migration 0065), then calls the
+ * RPC. A password-only re-auth used to live here; it was removed
+ * because it drops the session to AAL1 and the RPCs refuse AAL1
+ * since 0058/F1. Returns the decision the server recorded
+ * ('approved' | 'declined' | 'more_evidence').
  */
 export async function decideVerification(
   requestId: string,
   decision: VerificationDecision,
   reason: string,
   currentPassword: string,
+  totpCode: string,
 ): Promise<VerificationDecision> {
-  await reauthenticateAdmin(currentPassword);
+  await reauthenticateAdminStepUp(currentPassword, totpCode);
   const { data, error } = await (supabase as any).rpc("admin_decide_verification", {
     p_request_id: requestId,
     p_decision: decision,
@@ -263,17 +247,18 @@ export async function decideVerification(
 }
 
 /**
- * Revokes a badge from a user. Re-authenticates with the password
- * first, then calls the RPC. Refuses Premium Diamond: it is never
- * granted, so there is nothing to revoke.
+ * Revokes a badge from a user. Steps up with password + authenticator
+ * code first (G12), then calls the RPC. Refuses Premium Diamond: it
+ * is never granted, so there is nothing to revoke.
  */
 export async function revokeBadge(
   userId: string,
   badgeId: string,
   reason: string,
   currentPassword: string,
+  totpCode: string,
 ): Promise<void> {
-  await reauthenticateAdmin(currentPassword);
+  await reauthenticateAdminStepUp(currentPassword, totpCode);
   const { data, error } = await (supabase as any).rpc("admin_revoke_badge", {
     p_user_id: userId,
     p_badge_id: badgeId,

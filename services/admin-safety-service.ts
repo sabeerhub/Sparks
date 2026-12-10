@@ -6,9 +6,11 @@
  * and is re-checked server-side by the RPC itself (is_admin +
  * rate limit, fail closed); these wrappers add no authorization of
  * their own. Sensitive calls (resolve with suspend/ban, decide an
- * appeal that reverses a ban/suspension) need a fresh sign-in first —
- * call reauthenticateAdmin() (services/admin-service.ts) with the
- * admin's password before the RPC, or the RPC refuses.
+ * appeal that reverses a ban/suspension) need a step-up first —
+ * call reauthenticateAdminStepUp() (services/admin-mfa-service.ts)
+ * with the admin's password AND authenticator code before the RPC,
+ * or the RPC refuses (G12: password-only re-auth drops the session
+ * to AAL1 and the RPCs refuse AAL1 since 0058/F1).
  *
  * What the admin never gets through these wrappers: chat history
  * (getReport returns the submitted evidence copy only), message
@@ -127,8 +129,8 @@ export async function getReport(reportId: string): Promise<AdminReportDetail> {
 
 /**
  * Resolve a report: dismissed | warned | suspended | banned, with a
- * required reason. Suspend/ban need a fresh sign-in first — call
- * reauthenticateAdmin() before this, or the RPC refuses.
+ * required reason. Suspend/ban need a step-up first — call
+ * reauthenticateAdminStepUp() before this, or the RPC refuses.
  */
 export async function resolveReport(
   reportId: string,
@@ -176,8 +178,8 @@ export async function listAppeals(
 
 /**
  * Decide an appeal: upheld (action stands) or rejected (action
- * reversed). Reversing a ban/suspension needs a fresh sign-in first —
- * call reauthenticateAdmin() before this, or the RPC refuses.
+ * reversed). Reversing a ban/suspension needs a step-up first —
+ * call reauthenticateAdminStepUp() before this, or the RPC refuses.
  */
 export async function decideAppeal(
   appealId: string,

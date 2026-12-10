@@ -14,6 +14,10 @@
  *      banned caller uploads nothing (same check as /api/upload, 0058).
  *   2. The file must be ≤ 5 MB — enforced here, where it lands. The
  *      edit page's client-side check stays too, for fast feedback.
+ *      The declared Content-Length is checked BEFORE formData()
+ *      reads the body, so an oversized POST is refused without
+ *      ever being buffered (the F11 pattern from /api/upload,
+ *      G9 in migration 0065).
  *   3. The real file type is sniffed from the magic bytes, not taken
  *      from the client-declared MIME. Only JPEG, PNG, GIF, and WebP
  *      are accepted. SVG is refused (XML that can carry script), as
@@ -48,6 +52,11 @@ import { createServerSupabaseClient } from "@/lib/supabase-server";
 
 const MAX_AVATAR_BYTES = 5 * 1024 * 1024; // 5 MB, server-enforced (matches the edit page)
 const AVATAR_RATE_LIMIT_PER_MINUTE = 10;
+
+// The Content-Length pre-check allows this much slack above the
+// 5 MB file cap for multipart framing. A body whose declared length
+// is past this is refused before formData() buffers anything.
+const MULTIPART_SLACK_BYTES = 1 * 1024 * 1024; // 1 MB
 
 type SniffedImage = { mimeType: string };
 
@@ -111,6 +120,25 @@ export async function POST(request: NextRequest) {
       { error: "Your account is banned and cannot upload files." },
       { status: 403 },
     );
+  }
+
+  // G9 (0065) — refuse an oversized body BEFORE formData() buffers
+  // it (the F11 pattern from /api/upload). Before this, the route
+  // only checked file.size after the whole body had been parsed into
+  // memory, so repeated huge POSTs forced each invocation to buffer
+  // the body before refusing it. A missing Content-Length (chunked
+  // transfer) cannot be checked here — that body still hits the
+  // file.size check below. A Content-Length that LIES low is caught
+  // there too.
+  const contentLength = request.headers.get("content-length");
+  if (contentLength !== null) {
+    const declaredLength = Number(contentLength);
+    if (!Number.isFinite(declaredLength) || declaredLength < 0) {
+      return NextResponse.json({ error: "Invalid upload" }, { status: 400 });
+    }
+    if (declaredLength > MAX_AVATAR_BYTES + MULTIPART_SLACK_BYTES) {
+      return NextResponse.json({ error: "Image must be smaller than 5MB." }, { status: 413 });
+    }
   }
 
   let form: FormData;

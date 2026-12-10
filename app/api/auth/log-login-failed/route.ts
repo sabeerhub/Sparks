@@ -19,7 +19,9 @@
  *      is stored only as a SHA-256 hash in details.ip_hash, never
  *      in plain text). Past the cap the row is silently dropped.
  *      The throttle is per-IP, not global, so one flooder cannot
- *      suppress another IP's logging.
+ *      suppress another IP's logging. The IP comes only from
+ *      x-real-ip or the last X-Forwarded-For entry — never the
+ *      client-written first entry (G7, migration 0065).
  *   3. Writes one login_failed row through log_security_event()
  *      with the service-role key — the single-writer rule still
  *      holds, and the function itself never throws.
@@ -36,11 +38,26 @@ import { createClient } from "@supabase/supabase-js";
 
 const MAX_LOGS_PER_IP_PER_MINUTE = 10;
 
+/**
+ * The client IP, from a source the client cannot write. Vercel's edge
+ * sets x-real-ip to the IP that actually connected, and appends that
+ * same IP as the LAST entry of x-forwarded-for. The FIRST
+ * x-forwarded-for entry is written by the client itself, so it must
+ * never be used: an attacker could log failures under a victim's IP
+ * and eat that victim's 10/minute throttle (G7), or rotate a fake IP
+ * per request and flood the log past the throttle entirely. Local dev
+ * has neither header — then the IP is "unknown" and the throttle
+ * counts those rows together, which only ever drops log rows, never
+ * a login.
+ */
 function clientIp(request: NextRequest): string {
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
-    const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+    const entries = forwarded.split(",").map((part) => part.trim()).filter(Boolean);
+    const last = entries[entries.length - 1];
+    if (last) return last;
   }
   return "unknown";
 }

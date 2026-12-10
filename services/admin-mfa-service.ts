@@ -139,6 +139,73 @@ export async function verifyTotpChallenge(
   }
 }
 
+/**
+ * Password + authenticator step-up before a sensitive admin action —
+ * the G12 fix (migration 0065). The four Control pages used to
+ * re-authenticate with the password ONLY, and that stopped working
+ * the day 0058/F1 put an AAL2 gate inside check_admin_rate_limit():
+ * a password sign-in mints a fresh session at AAL1, so after the
+ * re-auth the RPC itself was refused as 'rate_limited' — and the
+ * set-auth-ban route would have refused too. The ban never ran at
+ * all, and retrying repeated the same password re-auth, so the same
+ * failure repeated forever.
+ *
+ * This helper does both steps, in order, inside one 10-minute
+ * window:
+ *   1. Sign in with the password (the T8 pattern) — a fresh sign-in
+ *      is what makes the server-side 10-minute check
+ *      (admin_fresh_auth()) pass.
+ *   2. Verify a code from the admin's authenticator — that
+ *      re-elevates the session to AAL2, which is what
+ *      check_admin_rate_limit() and the set-auth-ban route demand.
+ * Then the caller runs the RPC (and, for ban/unban, the route) while
+ * the session is still AAL2. The AAL2 gate is NOT weakened: a
+ * password-only attacker still cannot reach any admin action, because
+ * step 2 needs the authenticator.
+ *
+ * A Google-only account has no password: it is refused with a plain
+ * message instead of silently skipping the check. An admin with no
+ * verified factor cannot step up — they must enrol an authenticator
+ * first (Settings → Security).
+ */
+export async function reauthenticateAdminStepUp(
+  currentPassword: string,
+  totpCode: string,
+): Promise<void> {
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user || !user.email) throw new Error("Not authenticated");
+
+  const providers = (user.app_metadata?.providers as string[] | undefined) ?? [];
+  if (providers.length > 0 && !providers.includes("email")) {
+    throw new Error(
+      "Your account signs in with Google and has no password yet. Use “Forgot password” on the login screen to set one first, then try again.",
+    );
+  }
+
+  if (!currentPassword) throw new Error("Enter your current password.");
+  const { error: signInError } = await supabase.auth.signInWithPassword({
+    email: user.email,
+    password: currentPassword,
+  });
+  if (signInError) throw new Error("Current password is incorrect.");
+
+  // Step 2 must run on the fresh session: the password sign-in just
+  // dropped it to AAL1, and the RPCs refuse AAL1. A code is required
+  // — there is no password-only path to a sensitive admin action.
+  const code = totpCode.trim();
+  if (!code) throw new Error("Enter the code from your authenticator app.");
+  const factors = await listTotpFactors().catch(() => []);
+  const verified = factors.find((f) => f.status === "verified");
+  if (!verified) {
+    throw new Error(
+      "No authenticator is set up on this account. Set one up in Settings → Security, then try again.",
+    );
+  }
+  await verifyTotpSignIn(verified.id, code);
+}
+
 /** Remove a TOTP factor (unenrol). The owner re-enrols to turn MFA back on. */
 export async function unenrollTotpFactor(factorId: string): Promise<void> {
   const { error } = await supabase.auth.mfa.unenroll({ factorId });

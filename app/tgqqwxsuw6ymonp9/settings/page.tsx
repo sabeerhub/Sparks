@@ -7,11 +7,12 @@
  * (grant/revoke via the EXISTING 0032 RPCs).
  *
  * Every change goes through admin_set_setting with a confirm step and
- * a password re-auth (the server also requires a fresh sign-in within
- * 10 minutes). Each save shows the previous and new values, and every
- * change is reversible by writing the old value back. The admin cannot
- * edit their own role row — the UI refuses self-grant/self-revoke and
- * the 0032 RPC refuses self-revoke too.
+ * a password + authenticator code step-up (the server also requires
+ * a fresh sign-in within 10 minutes, at AAL2). Each save shows the
+ * previous and new values, and every change is reversible by writing
+ * the old value back. The admin cannot edit their own role row — the
+ * UI refuses self-grant/self-revoke and the 0032 RPC refuses
+ * self-revoke too.
  *
  * NOTE: the shared components the task names (StatCard, AdminTable,
  * ConfirmDialog, FilterBar) do not exist in the repo yet — the Phase 2
@@ -32,12 +33,12 @@ import {
 import {
   getSetting,
   setSetting,
-  reauthenticateAdmin,
   listAdmins,
   grantAdminRole,
   revokeAdminRole,
   type AdminListEntry,
 } from "@/services/admin-settings-service";
+import { reauthenticateAdminStepUp } from "@/services/admin-mfa-service";
 
 const supabase = createClient();
 
@@ -104,6 +105,7 @@ export default function ControlSettingsPage() {
     previous: unknown;
   } | null>(null);
   const [password, setPassword] = useState("");
+  const [totpCode, setTotpCode] = useState("");
   const [saving, setSaving] = useState(false);
 
   // Legal holds.
@@ -116,12 +118,14 @@ export default function ControlSettingsPage() {
   const [admins, setAdmins] = useState<AdminListEntry[]>([]);
   const [grantUserId, setGrantUserId] = useState("");
   const [grantRole, setGrantRole] = useState("owner");
-  // Role grants also require a fresh sign-in (10 minutes). The 0032
-  // RPCs do not check auth_time server-side, so the UI re-authenticates
-  // first — the same step admin_set_setting enforces in SQL. Flagged
-  // for the Phase 2 worker: add the auth_time check to grant/revoke in
-  // 0032 so the rule holds even for direct RPC callers.
+  // Role grants also require a fresh sign-in (10 minutes) at AAL2.
+  // The 0032 RPCs do not check auth_time server-side, so the UI steps
+  // up first — the same step admin_set_setting enforces in SQL.
+  // Flagged for the Phase 2 worker: add the auth_time check to
+  // grant/revoke in 0032 so the rule holds even for direct RPC
+  // callers.
   const [rolePassword, setRolePassword] = useState("");
+  const [roleTotpCode, setRoleTotpCode] = useState("");
 
   async function refreshAll() {
     const values: Partial<Record<SettingKey, unknown>> = {};
@@ -182,7 +186,9 @@ export default function ControlSettingsPage() {
     setError(null);
     setNotice(null);
     try {
-      await reauthenticateAdmin(password);
+      // G12: password + authenticator code — the RPCs refuse a
+      // password-only (AAL1) session since 0058/F1.
+      await reauthenticateAdminStepUp(password, totpCode);
       await setSetting(pending.key, pending.value);
       setNotice(
         `${pending.label} changed. Before: ${valueText(pending.previous)} — After: ${valueText(pending.value)}. ` +
@@ -190,6 +196,7 @@ export default function ControlSettingsPage() {
       );
       setPending(null);
       setPassword("");
+      setTotpCode("");
       await refreshAll();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not save the setting.");
@@ -203,6 +210,7 @@ export default function ControlSettingsPage() {
     setNotice(null);
     setPending({ key, label, value, previous: settings[key] ?? null });
     setPassword("");
+    setTotpCode("");
   }
 
   function saveNumber(key: SettingKey, label: string, raw: string) {
@@ -257,12 +265,15 @@ export default function ControlSettingsPage() {
       return;
     }
     try {
-      await reauthenticateAdmin(rolePassword);
+      // G12: password + authenticator code — the RPCs refuse a
+      // password-only (AAL1) session since 0058/F1.
+      await reauthenticateAdminStepUp(rolePassword, roleTotpCode);
       const result = await grantAdminRole(target, grantRole);
       if (result === "granted") {
         setNotice(`Admin role granted to ${shortId(target)}.`);
         setGrantUserId("");
         setRolePassword("");
+        setRoleTotpCode("");
         setAdmins(await listAdmins());
       } else if (result === "role_not_active") {
         setError("That role is not active in v1 — only the owner role can be granted.");
@@ -284,11 +295,14 @@ export default function ControlSettingsPage() {
       return;
     }
     try {
-      await reauthenticateAdmin(rolePassword);
+      // G12: password + authenticator code — the RPCs refuse a
+      // password-only (AAL1) session since 0058/F1.
+      await reauthenticateAdminStepUp(rolePassword, roleTotpCode);
       const result = await revokeAdminRole(userId);
       if (result === "revoked") {
         setNotice(`Admin role revoked for ${shortId(userId)}.`);
         setRolePassword("");
+        setRoleTotpCode("");
         setAdmins(await listAdmins());
       } else if (result === "cannot_revoke_self") {
         setError("You cannot revoke your own role.");
@@ -311,9 +325,10 @@ export default function ControlSettingsPage() {
         Settings
       </h2>
       <p className="text-body mt-1" style={{ color: "var(--color-gray-1)" }}>
-        Platform settings. Every change asks for your password first, is
-        checked on the server, and is written to the audit log with what it
-        was before and after — so any change can be reversed.
+        Platform settings. Every change asks for your password and
+        authenticator code first, is checked on the server, and is
+        written to the audit log with what it was before and after —
+        so any change can be reversed.
       </p>
 
       {loading ? (
@@ -359,10 +374,25 @@ export default function ControlSettingsPage() {
                   style={{ background: "var(--color-gray-2)", color: "var(--color-black)" }}
                 />
               </label>
+              <label className="block mt-3">
+                <span className="text-caption font-semibold" style={{ color: "var(--color-black)" }}>
+                  Authenticator code (the server requires AAL2 — a password alone is not enough)
+                </span>
+                <input
+                  value={totpCode}
+                  onChange={(e) => setTotpCode(e.target.value)}
+                  placeholder="6-digit code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
+                  className="w-full mt-1 px-4 py-2.5 rounded-2xl text-body outline-none"
+                  style={{ background: "var(--color-gray-2)", color: "var(--color-black)" }}
+                />
+              </label>
               <div className="flex gap-2 mt-3">
                 <button
                   onClick={confirmSave}
-                  disabled={saving || !password}
+                  disabled={saving || !password || !totpCode.trim()}
                   className="pressable px-5 py-2.5 rounded-full text-body font-semibold text-white disabled:opacity-50"
                   style={{ background: "var(--color-blue)" }}
                 >
@@ -372,6 +402,7 @@ export default function ControlSettingsPage() {
                   onClick={() => {
                     setPending(null);
                     setPassword("");
+                    setTotpCode("");
                   }}
                   disabled={saving}
                   className="pressable px-5 py-2.5 rounded-full text-body font-semibold"
@@ -788,6 +819,21 @@ export default function ControlSettingsPage() {
                   onChange={(e) => setRolePassword(e.target.value)}
                   placeholder="Current password"
                   autoComplete="current-password"
+                  className="w-full mt-1 px-4 py-2.5 rounded-2xl text-body outline-none"
+                  style={{ background: "var(--color-gray-2)", color: "var(--color-black)" }}
+                />
+              </label>
+              <label className="block">
+                <span className="text-caption font-semibold" style={{ color: "var(--color-black)" }}>
+                  Authenticator code (role changes need AAL2 — a password alone is not enough)
+                </span>
+                <input
+                  value={roleTotpCode}
+                  onChange={(e) => setRoleTotpCode(e.target.value)}
+                  placeholder="6-digit code"
+                  inputMode="numeric"
+                  autoComplete="one-time-code"
+                  maxLength={6}
                   className="w-full mt-1 px-4 py-2.5 rounded-2xl text-body outline-none"
                   style={{ background: "var(--color-gray-2)", color: "var(--color-black)" }}
                 />

@@ -6,9 +6,10 @@
  * no public URL for evidence), join date, prior decisions, and
  * reports against the requester. Actions: Approve / Decline (reason
  * required) / Request more evidence / Revoke badge — each behind a
- * confirmation step with the admin's password (the RPC also enforces
- * a fresh sign-in within 10 minutes server-side), and each writes an
- * audit row server-side.
+ * confirmation step with the admin's password AND authenticator code
+ * (the RPC also enforces a fresh sign-in within 10 minutes at AAL2
+ * server-side — a password alone is not enough since 0058/F1, G12),
+ * and each writes an audit row server-side.
  *
  * Join date is shown for context ONLY — account age is never proof
  * (approved decision 4). The evidence list and the 7-day SLA shown
@@ -22,7 +23,7 @@
  * the repo yet, so this page uses plain table/button markup and a
  * small inline confirmation box. When ConfirmDialog lands, the
  * inline box should be swapped for it — the action flow (confirm,
- * then password, then RPC) stays the same. Reports against a
+ * then password + authenticator code, then RPC) stays the same. Reports against a
  * requester come from Phase 4's admin_get_user_reports (migration
  * 0041, not built yet); until it lands the page says so plainly.
  */
@@ -97,6 +98,7 @@ export default function ControlVerificationPage() {
     action: ConfirmAction;
     reason: string;
     password: string;
+    totpCode: string;
   } | null>(null);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const [confirmError, setConfirmError] = useState<string | null>(null);
@@ -164,14 +166,14 @@ export default function ControlVerificationPage() {
   }
 
   function startConfirm(item: AdminVerificationQueueItem, action: ConfirmAction) {
-    setConfirm({ item, action, reason: "", password: "" });
+    setConfirm({ item, action, reason: "", password: "", totpCode: "" });
     setConfirmError(null);
     setNotice(null);
   }
 
   async function runConfirm() {
     if (!confirm) return;
-    const { item, action, reason, password } = confirm;
+    const { item, action, reason, password, totpCode } = confirm;
     if ((action === "declined" || action === "more_evidence" || action === "revoke") && !reason.trim()) {
       setConfirmError("A reason is required — the user must be told why.");
       return;
@@ -180,14 +182,18 @@ export default function ControlVerificationPage() {
       setConfirmError("Enter your current password.");
       return;
     }
+    if (!totpCode.trim()) {
+      setConfirmError("Enter the code from your authenticator app.");
+      return;
+    }
     setConfirmBusy(true);
     setConfirmError(null);
     try {
       if (action === "revoke") {
-        await revokeBadge(item.user_id, item.badge_id, reason, password);
+        await revokeBadge(item.user_id, item.badge_id, reason, password, totpCode);
         setNotice(`Badge revoked for @${item.username}. The user was notified with the reason.`);
       } else {
-        const done = await decideVerification(item.request_id, action, reason, password);
+        const done = await decideVerification(item.request_id, action, reason, password, totpCode);
         const label =
           done === "approved"
             ? `Request approved — @${item.username} now holds ${badgeLabel(item.badge_id)}.`
@@ -411,6 +417,20 @@ export default function ControlVerificationPage() {
               onChange={(e) => setConfirm((c) => (c ? { ...c, password: e.target.value } : c))}
               autoComplete="current-password"
               placeholder="Current password"
+              className="w-full mt-2 px-4 py-3 rounded-2xl text-body outline-none"
+              style={{ background: "var(--color-gray-3)", color: "var(--color-black)" }}
+            />
+            <label htmlFor="confirm-totp-code" className="text-body font-semibold mt-4 block" style={{ color: "var(--color-black)" }}>
+              Authenticator code (AAL2 — a password alone is not enough)
+            </label>
+            <input
+              id="confirm-totp-code"
+              value={confirm.totpCode}
+              onChange={(e) => setConfirm((c) => (c ? { ...c, totpCode: e.target.value } : c))}
+              autoComplete="one-time-code"
+              inputMode="numeric"
+              maxLength={6}
+              placeholder="6-digit code"
               className="w-full mt-2 px-4 py-3 rounded-2xl text-body outline-none"
               style={{ background: "var(--color-gray-3)", color: "var(--color-black)" }}
             />

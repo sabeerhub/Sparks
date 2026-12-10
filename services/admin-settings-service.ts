@@ -27,7 +27,13 @@ export async function getSetting(key: string): Promise<unknown> {
   return data ?? null;
 }
 
-/** Writes one platform setting (validated + audited server-side). */
+/** Writes one platform setting (validated + audited server-side).
+ * Callers step up first with reauthenticateAdminStepUp()
+ * (services/admin-mfa-service.ts) — password + authenticator code.
+ * A password-only re-auth used to live here; it was removed in the
+ * G12 fix (migration 0065) because it drops the session to AAL1 and
+ * the RPCs refuse AAL1 since 0058/F1. Do not bring a password-only
+ * step-up back. */
 export async function setSetting(key: string, value: unknown): Promise<unknown> {
   const { data, error } = await (supabase as any).rpc("admin_set_setting", {
     p_key: key,
@@ -35,26 +41,6 @@ export async function setSetting(key: string, value: unknown): Promise<unknown> 
   });
   if (error) throw error;
   return data ?? null;
-}
-
-/**
- * Re-authenticates the admin with their own password, issuing a fresh
- * session (and a fresh JWT auth_time) so admin_set_setting's 10-minute
- * re-auth check passes. Same signInWithPassword pattern as
- * services/account-service.ts: the email comes from the session, never
- * from client input. A wrong password throws a generic error.
- */
-export async function reauthenticateAdmin(currentPassword: string): Promise<void> {
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user || !user.email) throw new Error("Not authenticated");
-  if (!currentPassword) throw new Error("Enter your current password.");
-  const { error } = await supabase.auth.signInWithPassword({
-    email: user.email,
-    password: currentPassword,
-  });
-  if (error) throw new Error("Current password is incorrect.");
 }
 
 /** Lists the current (unrevoked) admins. Owner only. */

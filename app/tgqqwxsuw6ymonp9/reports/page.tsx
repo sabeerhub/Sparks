@@ -6,10 +6,11 @@
  * never the surrounding chat, never the other person's messages —
  * plus the target's history, internal case notes (append-only), and
  * the resolve actions (Dismiss / Warn / Suspend / Ban, reason
- * required). Suspend/Ban need the admin's password first
- * (re-authentication, plan §4.2); deciding an appeal that reverses a
- * ban/suspension needs it too. No one is punished because of a report
- * count alone — every case is reviewed by a person.
+ * required). Suspend/Ban need the admin's password AND authenticator
+ * code first (step-up, plan §4.2 + G12); deciding an appeal that
+ * reverses a ban/suspension needs them too. No one is punished
+ * because of a report count alone — every case is reviewed by a
+ * person.
  *
  * No shared Phase 2 components (StatCard / AdminTable / ConfirmDialog
  * / FilterBar) exist in the repo yet, so this page is built with plain
@@ -30,7 +31,7 @@ import {
   listAppeals,
   decideAppeal,
 } from "@/services/admin-safety-service";
-import { reauthenticateAdmin } from "@/services/admin-service";
+import { reauthenticateAdminStepUp } from "@/services/admin-mfa-service";
 import type {
   AdminAppealRow,
   AdminReportDetail,
@@ -83,6 +84,7 @@ export default function ControlReportsPage() {
   const [resolveReason, setResolveReason] = useState("");
   const [pendingResolution, setPendingResolution] = useState<ReportResolution | null>(null);
   const [resolvePassword, setResolvePassword] = useState("");
+  const [resolveTotpCode, setResolveTotpCode] = useState("");
   const [resolveBusy, setResolveBusy] = useState(false);
   const [resolveError, setResolveError] = useState<string | null>(null);
 
@@ -97,6 +99,7 @@ export default function ControlReportsPage() {
   const [decideChoice, setDecideChoice] = useState<"upheld" | "rejected" | null>(null);
   const [decideReason, setDecideReason] = useState("");
   const [decidePassword, setDecidePassword] = useState("");
+  const [decideTotpCode, setDecideTotpCode] = useState("");
   const [decideBusy, setDecideBusy] = useState(false);
   const [decideError, setDecideError] = useState<string | null>(null);
 
@@ -169,6 +172,7 @@ export default function ControlReportsPage() {
     setPendingResolution(null);
     setResolveReason("");
     setResolvePassword("");
+    setResolveTotpCode("");
     setResolveError(null);
     setNoteDraft("");
     setNoteError(null);
@@ -211,15 +215,22 @@ export default function ControlReportsPage() {
       setResolveError("Enter your password to confirm this action.");
       return;
     }
+    if ((pendingResolution === "suspended" || pendingResolution === "banned") && !resolveTotpCode.trim()) {
+      setResolveError("Enter the code from your authenticator app.");
+      return;
+    }
     setResolveBusy(true);
     setResolveError(null);
     try {
       if (pendingResolution === "suspended" || pendingResolution === "banned") {
-        await reauthenticateAdmin(resolvePassword);
+        // G12: password + authenticator code — the RPCs refuse a
+        // password-only (AAL1) session since 0058/F1.
+        await reauthenticateAdminStepUp(resolvePassword, resolveTotpCode);
       }
       await resolveReport(selectedReportId, pendingResolution, resolveReason);
       setPendingResolution(null);
       setResolvePassword("");
+      setResolveTotpCode("");
       setResolveReason("");
       setDetail(await getReport(selectedReportId));
       loadReports(null, false);
@@ -250,17 +261,24 @@ export default function ControlReportsPage() {
       setDecideError("Enter your password to confirm reversing this action.");
       return;
     }
+    if (needsReauth && !decideTotpCode.trim()) {
+      setDecideError("Enter the code from your authenticator app.");
+      return;
+    }
     setDecideBusy(true);
     setDecideError(null);
     try {
       if (needsReauth) {
-        await reauthenticateAdmin(decidePassword);
+        // G12: password + authenticator code — the RPCs refuse a
+        // password-only (AAL1) session since 0058/F1.
+        await reauthenticateAdminStepUp(decidePassword, decideTotpCode);
       }
       await decideAppeal(selectedAppeal.id, decideChoice, decideReason);
       setSelectedAppeal(null);
       setDecideChoice(null);
       setDecideReason("");
       setDecidePassword("");
+      setDecideTotpCode("");
       loadAppeals(null, false);
     } catch (e) {
       setDecideError(e instanceof Error ? e.message : "Could not decide. Try again.");
@@ -648,14 +666,25 @@ export default function ControlReportsPage() {
                                   : "The user cannot log in. Their data stays — a ban hides the account, it does not erase it."}
                           </p>
                           {(pendingResolution === "suspended" || pendingResolution === "banned") && (
-                            <Input
-                              label="Your password (re-authentication)"
-                              type="password"
-                              value={resolvePassword}
-                              onChange={(e) => setResolvePassword(e.target.value)}
-                              placeholder="Enter your password"
-                              autoComplete="current-password"
-                            />
+                            <>
+                              <Input
+                                label="Your password (re-authentication)"
+                                type="password"
+                                value={resolvePassword}
+                                onChange={(e) => setResolvePassword(e.target.value)}
+                                placeholder="Enter your password"
+                                autoComplete="current-password"
+                              />
+                              <Input
+                                label="Authenticator code"
+                                value={resolveTotpCode}
+                                onChange={(e) => setResolveTotpCode(e.target.value)}
+                                placeholder="6-digit code"
+                                inputMode="numeric"
+                                autoComplete="one-time-code"
+                                maxLength={6}
+                              />
+                            </>
                           )}
                           {resolveError && (
                             <p className="text-body mt-3" style={{ color: "var(--color-red)" }} role="alert">
@@ -670,6 +699,7 @@ export default function ControlReportsPage() {
                               onClick={() => {
                                 setPendingResolution(null);
                                 setResolvePassword("");
+                                setResolveTotpCode("");
                                 setResolveError(null);
                               }}
                               disabled={resolveBusy}
@@ -753,6 +783,7 @@ export default function ControlReportsPage() {
                     setDecideChoice(null);
                     setDecideReason("");
                     setDecidePassword("");
+                    setDecideTotpCode("");
                     setDecideError(null);
                   }}
                   className="glass-card rounded-[28px] px-5 py-4 cursor-pointer"
@@ -814,6 +845,7 @@ export default function ControlReportsPage() {
                           setDecideChoice(null);
                           setDecideReason("");
                           setDecidePassword("");
+                          setDecideTotpCode("");
                           setDecideError(null);
                         }}
                         className="border-b last:border-0 cursor-pointer hover:bg-black/[0.03] active:bg-black/[0.03]"
@@ -941,14 +973,25 @@ export default function ControlReportsPage() {
                               : "The account is restored to active."}
                       </p>
                       {decideChoice === "rejected" && appealReversesPunishment(selectedAppeal) && (
-                        <Input
-                          label="Your password (re-authentication)"
-                          type="password"
-                          value={decidePassword}
-                          onChange={(e) => setDecidePassword(e.target.value)}
-                          placeholder="Enter your password"
-                          autoComplete="current-password"
-                        />
+                        <>
+                          <Input
+                            label="Your password (re-authentication)"
+                            type="password"
+                            value={decidePassword}
+                            onChange={(e) => setDecidePassword(e.target.value)}
+                            placeholder="Enter your password"
+                            autoComplete="current-password"
+                          />
+                          <Input
+                            label="Authenticator code"
+                            value={decideTotpCode}
+                            onChange={(e) => setDecideTotpCode(e.target.value)}
+                            placeholder="6-digit code"
+                            inputMode="numeric"
+                            autoComplete="one-time-code"
+                            maxLength={6}
+                          />
+                        </>
                       )}
                       {decideError && (
                         <p className="text-body mt-3" style={{ color: "var(--color-red)" }} role="alert">
@@ -963,6 +1006,7 @@ export default function ControlReportsPage() {
                           onClick={() => {
                             setDecideChoice(null);
                             setDecidePassword("");
+                            setDecideTotpCode("");
                             setDecideError(null);
                           }}
                           disabled={decideBusy}

@@ -31,6 +31,11 @@
  *      add_verification_evidence(), which re-checks ownership and
  *      the open request server-side.
  *
+ * Rate limit: uploads share the 10/minute per-user limit from
+ * /api/upload (can_upload_file, migration 0038) — G10, migration
+ * 0065. Before this the route had no rate limit at all, so one user
+ * could hammer the service-role store with 10 MB uploads.
+ *
  * This route uses the user's own session client (anon key + cookies)
  * for auth and the request check — and a SERVICE-ROLE client for the
  * actual store. The service role is the ONLY writer to the bucket
@@ -52,6 +57,7 @@ export const dynamic = "force-dynamic";
 
 const MAX_EVIDENCE_BYTES = 10 * 1024 * 1024; // 10 MB, server-enforced
 const MAX_EVIDENCE_FILES = 5; // same cap as the client (admin-verification-service.ts)
+const EVIDENCE_RATE_LIMIT_PER_MINUTE = 10; // G10 (0065): per-user, shared with /api/upload and /api/avatar
 
 // The Content-Length pre-check allows this much slack above the
 // 10 MB file cap for multipart framing. A body whose declared length
@@ -221,6 +227,25 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "File type does not match its contents" }, { status: 415 });
   }
 
+  // G10 (0065) — rate limit (10/minute per user, mirroring
+  // /api/upload and /api/avatar). Called through the session client
+  // so auth.uid() is the caller. Before this the route had no rate
+  // limit at all: the 5-file cap is per request, not per user, so one
+  // user could hammer the service-role store with 10 MB uploads. An
+  // RPC error means the migration has not run yet — fail closed with
+  // 500 rather than guessing.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { data: canUpload, error: rateError } = await (supabase as any).rpc(
+    "can_upload_file",
+    { p_limit: EVIDENCE_RATE_LIMIT_PER_MINUTE }
+  );
+  if (rateError) {
+    return NextResponse.json({ error: "Uploads are not available right now" }, { status: 500 });
+  }
+  if (canUpload !== true) {
+    return NextResponse.json({ error: "Too many uploads — please slow down." }, { status: 429 });
+  }
+
   // The service-role client does the storing from here on. It is the
   // only writer to verification-evidence (migration 0063 drops the
   // client INSERT/UPDATE policies). Fail closed when the key is not
@@ -233,6 +258,15 @@ export async function POST(request: NextRequest) {
   const service = createClient(serviceUrl, serviceKey, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
+
+  // The attempt counts toward the rate limit even if the store below
+  // fails — that also blunts retry spam.
+  const { error: rateLogError } = await service
+    .from("upload_rate_log")
+    .insert({ user_id: user.id });
+  if (rateLogError) {
+    return NextResponse.json({ error: "Couldn't store the file. Please try again." }, { status: 502 });
+  }
 
   // The 5-file cap, enforced server-side: the screen's slice is UX
   // only. Counted through the service client so the count is exact

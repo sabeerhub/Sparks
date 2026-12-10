@@ -5,17 +5,20 @@
  * (last 20) + upheld-report history. Actions: Warn, Suspend, Ban,
  * Unban, Revoke sessions — each with a reason, each writing an audit
  * row server-side. The sensitive four (Suspend, Ban, Unban, Revoke)
- * ask for the current password first: the page re-authenticates, then
- * calls the RPC, which also checks server-side that the sign-in is
- * less than 10 minutes old.
+ * ask for the current password AND the authenticator code first: the
+ * page steps up (password re-auth + TOTP verify), then calls the RPC,
+ * which also checks server-side that the sign-in is less than 10
+ * minutes old and the session is AAL2. Password-only re-auth is not
+ * enough since 0058/F1 — it drops the session to AAL1 and the RPC
+ * refuses it (G12, migration 0065).
  *
  * Blue Verified (0044, owner decision 2026-12-07): Grant / Revoke
  * Blue Verified directly — the company-only path, no request needed.
  * Personal accounts get the tick only this way. Mark as Business /
  * Mark as Personal changes the account type (business accounts may
  * request verification with CAC/RC documents; personal accounts
- * cannot request). All four are sensitive: password re-auth first,
- * reason required, audit row server-side.
+ * cannot request). All four are sensitive: password + authenticator
+ * code step-up first, reason required, audit row server-side.
  *
  * Report history comes from Phase 4's admin_get_user_reports (0041).
  * Until that RPC exists the section shows "Report history
@@ -36,7 +39,6 @@ import {
   getAdminUser,
   getAdminUserReports,
   grantVerifiedDirect,
-  reauthenticateAdmin,
   revokeAdminUserSessions,
   revokeVerifiedDirect,
   setAccountCategory,
@@ -45,6 +47,7 @@ import {
   warnAdminUser,
   type AdminUserDetail,
 } from "@/services/admin-users-service";
+import { reauthenticateAdminStepUp } from "@/services/admin-mfa-service";
 import type { AdminUserReports } from "@/types";
 
 type ActionKey =
@@ -195,6 +198,7 @@ export default function ControlUserDetailPage({ params }: { params: { id: string
 
   const [reason, setReason] = useState("");
   const [password, setPassword] = useState("");
+  const [totpCode, setTotpCode] = useState("");
   const [pendingAction, setPendingAction] = useState<ActionKey | null>(null);
   const [acting, setActing] = useState(false);
   const [result, setResult] = useState<{ kind: "ok" | "error"; text: string } | null>(null);
@@ -233,13 +237,15 @@ export default function ControlUserDetailPage({ params }: { params: { id: string
     setResult(null);
     try {
       if (action.sensitive) {
-        // Password re-auth first (the T8 pattern): a fresh sign-in
-        // is what makes the server-side 10-minute check pass.
-        await reauthenticateAdmin(password);
+        // Step-up first (G12): password re-auth for the fresh
+        // 10-minute check, then an authenticator code to get back to
+        // AAL2 — the RPCs refuse a password-only (AAL1) session.
+        await reauthenticateAdminStepUp(password, totpCode);
       }
       const message = await action.run(user.id, trimmedReason);
       setResult({ kind: "ok", text: message });
       setPassword("");
+      setTotpCode("");
       setPendingAction(null);
       await load();
     } catch (err) {
@@ -406,10 +412,11 @@ export default function ControlUserDetailPage({ params }: { params: { id: string
             <p className="text-caption mt-1" style={{ color: "var(--color-gray-1)" }}>
               Every action needs a reason and is written to the audit log. Suspend,
               Ban, Lift ban, Revoke sessions, Grant / Revoke Verified and
-              Mark as Business / Personal also need your current password — a
-              fresh sign-in within the last 10 minutes. After signing in again with
-              your password you will be asked for your authenticator code again when
-              you move to another page.
+              Mark as Business / Personal also need your current password
+              AND the code from your authenticator app — a fresh sign-in
+              within the last 10 minutes, at AAL2. The password alone is
+              not enough: signing in with it drops the session to AAL1
+              and the action is refused (G12).
             </p>
             <div className="mt-4 space-y-3">
               <Input
@@ -425,6 +432,15 @@ export default function ControlUserDetailPage({ params }: { params: { id: string
                 placeholder="Your current password"
                 type="password"
                 autoComplete="current-password"
+              />
+              <Input
+                label="Authenticator code (for the same actions)"
+                value={totpCode}
+                onChange={(event) => setTotpCode(event.target.value)}
+                placeholder="6-digit code"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
               />
             </div>
             {result ? (

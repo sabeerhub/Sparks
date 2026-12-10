@@ -448,15 +448,26 @@ the live database must be checked before any of it is trusted.
   Center can revoke a session or log out all devices — and
   single-device revoke now actually invalidates, via the middleware
   `revoked_at` check (T5, 0011). Fail-open + token-rotation limits
-  apply (see §3 T5). **Ban (0058, 2026-12-09):** banning also sets
-  the GoTrue ban via `POST /api/admin/set-auth-ban` (blocks sign-in
-  and refresh at once; unban clears it). Already-issued access
-  tokens still live until they expire (default 1 hour) — reads with
-  them stay open, but a suspended/banned caller can no longer WRITE
-  anything through the database (0058 blocks every write policy and
-  RPC path). Suspend and session-revoke-only have no Auth-level step
-  in the installed client (admin.signOut takes a JWT, not a user
-  id) — the database blocks + middleware do their work.
+  apply (see §3 T5). **Ban (0058, 2026-12-09; step-up fixed 0065,
+  2026-12-10):** banning also sets the GoTrue ban via `POST
+  /api/admin/set-auth-ban` (blocks sign-in and refresh at once;
+  unban clears it). Already-issued access tokens still live until
+  they expire (default 1 hour) — reads with them stay open, but a
+  suspended/banned caller can no longer WRITE anything through the
+  database (0058 blocks every write policy and RPC path). **G12:**
+  the ban flow used to fail BOTH halves on the normal path — the
+  page re-authenticated with password only (AAL1) while the RPCs
+  and the route demand AAL2 — and retrying repeated the failure.
+  Sensitive admin actions now step up with password + authenticator
+  code (`reauthenticateAdminStepUp`, services/admin-mfa-service.ts)
+  before the RPC, so both halves land; a retry (fresh password +
+  fresh code) can actually succeed because the RPCs are idempotent.
+  Unproven live: whether GoTrue's MFA verify keeps the password amr
+  timestamp `admin_fresh_auth()` reads — the retest must ban a TEST
+  user through the UI and confirm both halves land. Suspend and
+  session-revoke-only have no Auth-level step in the installed
+  client (admin.signOut takes a JWT, not a user id) — the database
+  blocks + middleware do their work.
 - **Account deletion:** Settings → Account → Delete Account (typed
   "DELETE" confirmation) — the RPC now exists (T13, 0014).
 - **Storage:** message media lives in Supabase Storage with bucket
@@ -633,6 +644,18 @@ above, here is how it lands on Sparks now. Full table:
 
 ### Still open (not done, not claimed done)
 
+- [ ] **Apply migration 0065 + deploy the code, then RETEST as an
+  attacker would** — the per-fix steps are in the migration header:
+  banned user injecting a call signal directly, probing
+  can_view_profile('A','B') for a third-party friendship, inserting
+  an appeal directly, spoofing X-Forwarded-For to eat another IP's
+  login-failed throttle, typing in a chat after being blocked,
+  oversized avatar POST, evidence-upload spam, presence reporting
+  while banned, and — the important one — banning a TEST user
+  through the Control UI (password + authenticator code) and
+  confirming BOTH halves land (DB flag AND GoTrue ban), then lifting
+  it the same way. If the RPC refuses with "Too many admin actions"
+  the G12 fix did NOT work.
 - [ ] **Apply the migrations + deploy, then RETEST as an attacker
   would** — ring a stranger, ring a blocker, exceed 10 calls/10
   min, read another user's DOB, harvest an email, delete a fresh
@@ -665,6 +688,50 @@ above, here is how it lands on Sparks now. Full table:
 
 ## 12. Changelog
 
+- **v2.6.0 (2026-12-10)** — G4–G12 from the SECOND Cloudflare
+  security-audit run (2026-12-10 ~01:02 WAT), fixed in code
+  (migration 0065 + app code). Every gap was re-verified in the
+  actual code before fixing — none was taken on the audit's word.
+  G4: the direct call_signals INSERT policy is dropped —
+  send_call_signal() is the only writer, so a banned participant
+  can no longer inject signals past the RPC's ban check. G5:
+  can_view_profile() now answers only about auth.uid() (the
+  p_viewer argument is ignored) — the friendship oracle is closed;
+  the view and the policy already pass auth.uid(), so they are
+  unchanged. G6: the appeals_insert_own policy is dropped —
+  appeal_report_decision() / appeal_verification() are the only
+  writers, so the one-appeal-per-decision and dismissed rules can
+  no longer be bypassed. G7: the login-failed throttle no longer
+  trusts the client-written first X-Forwarded-For entry — the IP
+  comes from x-real-ip, else the LAST forwarded entry. G8: the
+  typing INSERT policy now refuses when another chat member blocked
+  the typer (the block check messages and calls already had), and a
+  missing UPDATE policy that silently broke the typing upsert is
+  added under the same gate. G9: /api/avatar refuses an oversized
+  Content-Length before buffering (the F11 pattern). G10:
+  /api/evidence/upload shares the 10/minute per-user upload limit.
+  G11: report_presence() refuses suspended/banned callers and
+  clears their stale online flag. G12 — the biggest find, WORSE
+  than the audit framed it: since 0058/F1 put an AAL2 gate in
+  check_admin_rate_limit(), EVERY sensitive admin action (not just
+  ban) failed on the normal path, because the pages re-authenticated
+  with password only, which drops the session to AAL1 — the RPC
+  itself was refused as 'rate_limited', the set-auth-ban route
+  would have refused too, and retrying repeated the same failure
+  forever. Fixed with one shared step-up helper
+  (reauthenticateAdminStepUp: password re-auth, then an immediate
+  TOTP verify to get back to AAL2, then the RPC, then the route),
+  used by all four Control pages; the four password-only copies are
+  removed and the AAL2 gate is NOT weakened. DEPLOY ORDER: run 0065
+  first, then deploy the code immediately — deploy them together,
+  migration first. **Not verified:** the migration has never run on
+  a real database; the live apply + the retest steps in the migration
+  header are still owed. One residual is unproven live: whether
+  GoTrue's MFA verify keeps the password amr timestamp that
+  admin_fresh_auth() reads — the G12 retest must ban a TEST user
+  through the UI and confirm BOTH halves land. Honest rating after
+  G1–G12, in code only: about 8/10 — live stays unproven until the
+  retests run, and a third audit run is still owed.
 - **v2.5.0 (2026-12-10)** — G1/G2/G3 from the SECOND Cloudflare
   security-audit run (2026-12-10 ~01:02 WAT), fixed in code
   (migration 0064 + app code). The second run confirmed F1–F3
