@@ -12,6 +12,7 @@
 import type { ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { ChevronLeft, ChevronRight, Check } from "lucide-react";
+import { Switch as GlisseSwitch } from "glisse";
 
 /** Frosted glass header: 44px glass back button + title-size heading. */
 export function SettingsHeader({
@@ -133,7 +134,17 @@ export function SettingsRow({
   );
 }
 
-/** Apple-style glass switch. */
+/** Apple-style glass switch — Glisse Liquid Glass Switch.
+ * Same interface as before (checked / onChange / label), so every
+ * ToggleRow keeps its exact behaviour and saves to the same place.
+ * Glisse's on-state is --lg-on #34C759 light / #30D158 dark, which is
+ * exactly Sparks' green token, and its dark vars key off
+ * html[data-theme="dark"], the same attribute Sparks' theme uses.
+ * The switch itself is 60x25px at Glisse's default scale (the old
+ * custom one was 52x32px) — its geometry is tied to the lens math,
+ * so it is used as-is; its ::before extends the hit area to 44px
+ * tall, keeping the 44pt touch target. Dragging the thumb lifts it
+ * into a lens; a vertical scroll past it does not flip it. */
 export function GlassSwitch({
   checked,
   onChange,
@@ -144,27 +155,11 @@ export function GlassSwitch({
   label: string;
 }) {
   return (
-    <button
-      onClick={() => onChange(!checked)}
-      role="switch"
-      aria-checked={checked}
+    <GlisseSwitch
       aria-label={label}
-      className="w-[52px] h-8 rounded-full flex-shrink-0 relative transition-colors duration-200"
-      style={{
-        background: checked ? "var(--color-green)" : "rgba(120,120,128,0.32)",
-        boxShadow: checked
-          ? "0 2px 8px rgba(52,199,89,0.35)"
-          : "inset 0 1px 2px rgba(0,0,0,0.08)",
-      }}
-    >
-      <span
-        className="absolute top-[3px] w-[26px] h-[26px] rounded-full bg-white transition-all duration-200"
-        style={{
-          left: checked ? 23 : 3,
-          boxShadow: "0 2px 6px rgba(0,0,0,0.18), 0 0 0 0.5px rgba(0,0,0,0.04)",
-        }}
-      />
-    </button>
+      checked={checked}
+      onCheckedChange={onChange}
+    />
   );
 }
 

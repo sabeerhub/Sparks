@@ -1,5 +1,9 @@
 import type { Metadata, Viewport } from "next";
 import "@/styles/globals.css";
+// Glisse (Liquid Glass) styles — imported here, not in a client component,
+// so the Switch CSS is in the server-rendered bundle. Only the Settings
+// toggles use Glisse; nothing else in the app does.
+import "glisse/styles.css";
 import { CallProvider } from "@/components/call/CallProvider";
 import PushBootstrap from "@/components/push/PushBootstrap";
 import { AppearanceApplier } from "@/components/appearance/AppearanceApplier";
