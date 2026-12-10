@@ -416,7 +416,11 @@ export default function ChatsPage() {
                               onClick={() => router.push(`/profile/${user.id}`)}
                               className="glass-row w-full flex items-center gap-3 px-4 py-3.5 text-left rounded-2xl active:scale-[0.99] transition-all duration-200"
                             >
-                              <Avatar name={user.full_name} src={user.avatar_url} size={48} online={user.is_online} />
+                              {/* G3 (0064): no online dot on search results — these
+                                  are strangers, and presence no longer comes
+                                  from the profiles view. The dot lives only
+                                  in chats, via get_visible_presence(). */}
+                              <Avatar name={user.full_name} src={user.avatar_url} size={48} />
                               <span className="flex-1 min-w-0">
                                 <span className="block text-body font-semibold truncate" style={{ color: "var(--color-black)" }}>
                                   {user.full_name}

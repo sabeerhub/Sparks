@@ -148,13 +148,33 @@ export function useProfilePresence(
       if (!cancelled) callbackRef.current(isOnline, lastSeen);
     };
     void refresh();
+    // G3 (migration 0064) — live presence no longer comes from the
+    // Realtime profiles subscription. Since 0063 the profiles SELECT
+    // policy is owner-only, so postgres_changes never delivers
+    // another user's updates and the header froze — the regression
+    // the second audit found. The reliable path is polling
+    // get_visible_presence(), which is friend- and toggle-gated:
+    // every 15 seconds while the chat is open, plus whenever the
+    // tab comes back into focus. The Realtime subscription stays
+    // only as a best-effort trigger (it fires if the policy ever
+    // allows it); the poll is what actually carries the updates.
+    const interval = window.setInterval(() => { void refresh(); }, 15000);
+    const onFocus = () => { void refresh(); };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onFocus);
     const channel = supabase
       .channel(`profile-presence:${userId}`)
       .on("postgres_changes", { event: "UPDATE", schema: "public", table: "profiles", filter: `id=eq.${userId}` },
         () => { void refresh(); }
       )
       .subscribe();
-    return () => { cancelled = true; supabase.removeChannel(channel); };
+    return () => {
+      cancelled = true;
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onFocus);
+      supabase.removeChannel(channel);
+    };
   }, [userId]);
 }
 

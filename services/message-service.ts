@@ -453,13 +453,37 @@ export async function markRead(messageIds: string[]) {
   if (!messageIds.length) return;
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) return;
-  const now = new Date().toISOString();
-  // updated_at is set explicitly (see markDelivered): it is the real
-  // "seen at" time the long-press Seen-by list shows.
-  const rows = messageIds.map((id) => ({ message_id: id, user_id: user.id, status: "read" as const, updated_at: now }));
+  // G2 (migration 0064): receipts go through the mark_messages_read()
+  // RPC only — never a direct upsert. The old upsert defeated the
+  // read-receipts toggle: when a 'delivered' row already existed the
+  // upsert was an UPDATE, and the 0061 BEFORE INSERT trigger never
+  // fired, so the row flipped to 'read' even with receipts off. The
+  // RPC writes the shared 'read' receipt only when the reader's
+  // toggle is ON, and always stamps the reader's PRIVATE
+  // chat_members.last_read_at, so the unread badge still clears
+  // with receipts off. markDelivered() below is untouched — the
+  // toggle covers reads, not delivery.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { error } = await (supabase.from("message_receipts") as any).upsert(rows, { onConflict: "message_id,user_id" });
-  if (error) throw error;
+  const { error } = await (supabase as any).rpc("mark_messages_read", {
+    p_message_ids: messageIds,
+  });
+  if (!error) return;
+  // Fallback, private only: if the RPC failed, stamp the caller's
+  // own last_read_at for the affected chats so the badge still
+  // clears — never a receipt row, so the toggle still holds.
+  // eslint-disable-next-line no-console
+  console.error("markRead RPC failed, stamping last_read_at only", error);
+  const { data: msgs } = await supabase
+    .from("messages")
+    .select("chat_id")
+    .in("id", messageIds);
+  const chatIds = [...new Set(((msgs ?? []) as { chat_id: string }[]).map((m) => m.chat_id))];
+  if (!chatIds.length) throw error;
+  const { error: stampError } = await (supabase.from("chat_members") as any)
+    .update({ last_read_at: new Date().toISOString() })
+    .eq("user_id", user.id)
+    .in("chat_id", chatIds);
+  if (stampError) throw error;
 }
 
 /**

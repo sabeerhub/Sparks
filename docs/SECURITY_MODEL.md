@@ -665,6 +665,41 @@ above, here is how it lands on Sparks now. Full table:
 
 ## 12. Changelog
 
+- **v2.5.0 (2026-12-10)** — G1/G2/G3 from the SECOND Cloudflare
+  security-audit run (2026-12-10 ~01:02 WAT), fixed in code
+  (migration 0064 + app code). The second run confirmed F1–F3
+  genuinely hold, but revised the honest rating DOWN to 7/10 in
+  code because these three were only partly fixed. G1: the
+  reports_insert_own policy is dropped — submit_report() is the
+  only writer now, so the 3/hr + 10/day cap and the 7-day
+  duplicate rule can no longer be bypassed by a direct insert.
+  G2: message_receipts was doing two jobs and only one was gated
+  — the client upsert flipped 'delivered' rows to 'read' through
+  the UPDATE path, past the INSERT-only trigger. Receipts now go
+  only through mark_chat_read() / the new mark_messages_read()
+  RPC, a BEFORE UPDATE trigger backstops the toggle, and the
+  unread badge is fixed by splitting the jobs apart: the shared
+  receipt (sender's ticks) and the private chat_members.
+  last_read_at stamp (the reader's own badge, never shared), which
+  the RPCs write even with receipts off. The old direct-upsert
+  fallback survives only as a private last_read_at stamp. G3:
+  is_online / last_seen_at are removed from profiles_public
+  (presence only via get_visible_presence() and the masked
+  get_chat_list() fields), and the view now enforces
+  profile_visibility via can_view_profile(), with exceptions for
+  pending Spark requests and blocked users so those lists keep
+  working. Live presence freeze (0063 regression) fixed in the
+  client: useProfilePresence polls get_visible_presence() every
+  15 s while a chat is open, since Realtime profiles updates are
+  blocked by the owner-only SELECT policy. DEPLOY ORDER: run
+  0064 first, then deploy the code immediately — the new code
+  calls mark_messages_read(), and the old code selects presence
+  columns the view no longer has. **Not verified:** the migration
+  has never run on a real database; the live apply + the retest
+  steps in the migration header are still owed. G4–G12 from the
+  second run are NOT fixed here and stay open. Honest rating
+  after these three, in code only: about 8/10 — live stays
+  unproven until the retests run.
 - **v2.4.0 (2026-12-10)** — F6/F15/F16/F18/F19/N8 from the Cloudflare
   security-audit run, fixed in code (migration 0063 + app code).
   F6: `profiles_public` view (public columns only, closed accounts

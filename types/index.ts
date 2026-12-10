@@ -26,9 +26,18 @@
  * owner-only for SELECT — so reads of another user's profile MUST
  * go through PUBLIC_PROFILES_VIEW below, never .from("profiles").
  * Reading another user through the table returns no row at all.
+ *
+ * G3 (migration 0064): presence is NOT in here any more. is_online
+ * and last_seen_at were removed from the view — a stranger could
+ * read anyone's online dot and last seen straight from it, past
+ * the toggles. Presence now comes only from
+ * get_visible_presence() (chat header) and from the masked fields
+ * inside get_chat_list()'s other_user JSON (chat-list dot), both
+ * friend- and toggle-gated. The Profile interface keeps the two
+ * fields because get_chat_list() still returns them that way.
  */
 export const PUBLIC_PROFILE_COLUMNS =
-  "id, username, full_name, avatar_url, bio, website, location, is_verified, is_business_verified, is_premium, is_online, last_seen_at, created_at";
+  "id, username, full_name, avatar_url, bio, website, location, is_verified, is_business_verified, is_premium, created_at";
 
 /**
  * F6 (migration 0063) — the restricted view over profiles: exactly
@@ -106,6 +115,11 @@ export interface Profile {
   spark_count: number;
   username_updated_at: string | null;
   full_name_updated_at: string | null;
+  // G3 (0064): these two are NOT read from the profiles_public view
+  // any more — they are only populated from get_chat_list()'s
+  // masked other_user JSON (chat list) and from
+  // get_visible_presence() (chat header). A Profile loaded through
+  // the view leaves them undefined: no dot, no "last seen".
   is_online: boolean;
   last_seen_at: string;
   created_at: string;

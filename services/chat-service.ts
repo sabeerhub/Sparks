@@ -412,44 +412,28 @@ export async function markChatRead(chatId: string, userId: string) {
   if (!user) return;
   // Try the server-side RPC first.
   const { error } = await (supabase as any).rpc("mark_chat_read", { p_chat_id: chatId });
-  if (error) {
-    // Do not fail silently: the old client-side version swallowed its
-    // error at every call site (.catch(() => {})), which is how the
-    // unread badge stayed broken live without anyone seeing why.
-    // eslint-disable-next-line no-console
-    console.error("markChatRead failed", chatId, error);
-  }
-  // 2026-12-07 — fallback: the RPC has repeatedly not produced a 'read'
-  // receipt from the browser even though it works through the REST API
-  // and the new code is confirmed live. The direct upsert below is the
-  // exact pattern markDelivered uses (which DOES write 'delivered'
-  // receipts live), so if the RPC left nothing, write the receipts
-  // directly. This makes the badge clear even when the RPC path fails.
-  const { data: msgs } = await supabase
-    .from("messages")
-    .select("id")
+  if (!error) return;
+  // Do not fail silently: the old client-side version swallowed its
+  // error at every call site (.catch(() => {})), which is how the
+  // unread badge stayed broken live without anyone seeing why.
+  // eslint-disable-next-line no-console
+  console.error("markChatRead failed", chatId, error);
+  // G2 (migration 0064) — fallback, private only. The 2026-12-07
+  // fallback upserted 'read' receipts directly, and that is exactly
+  // what defeated the read-receipts toggle: an upsert over an
+  // existing 'delivered' row is an UPDATE, which the 0061 BEFORE
+  // INSERT trigger never saw. The fallback now stamps only the
+  // caller's own chat_members.last_read_at — the reader's private
+  // read record, never shown to the other side — so the badge still
+  // clears when the RPC fails, and the toggle still holds. The RPC
+  // itself stamps the same column when it succeeds.
+  const { error: stampError } = await (supabase.from("chat_members") as any)
+    .update({ last_read_at: new Date().toISOString() })
     .eq("chat_id", chatId)
-    .neq("sender_id", user.id)
-    .order("created_at", { ascending: false })
-    .limit(200);
-  const ids = (msgs ?? []).map((m: { id: string }) => m.id);
-  if (ids.length) {
-    const now = new Date().toISOString();
-    const rows = ids.map((id: string) => ({
-      message_id: id,
-      user_id: user.id,
-      status: "read" as const,
-      updated_at: now,
-    }));
-    const { error: upsertError } = await (supabase.from("message_receipts") as any).upsert(rows, {
-      onConflict: "message_id,user_id",
-    });
-    if (upsertError) {
-      // eslint-disable-next-line no-console
-      console.error("markChatRead fallback upsert failed", chatId, upsertError);
-      if (error) throw error;
-    }
-  } else if (error) {
+    .eq("user_id", user.id);
+  if (stampError) {
+    // eslint-disable-next-line no-console
+    console.error("markChatRead fallback stamp failed", chatId, stampError);
     throw error;
   }
   void userId;
