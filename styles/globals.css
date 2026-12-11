@@ -175,6 +175,97 @@ html, body {
     radial-gradient(52% 36% at 55% 98%, rgba(178, 208, 255, 0.60), transparent 75%);
 }
 
+/* Hero background animation — two soft pools of the SAME approved
+   blue aurora light, drifting slowly at opposite corners of the hero
+   only (the page-wide .landing-aurora above stays static, so the
+   sections below never move). Transform + opacity only: no blur
+   filter to repaint, no canvas, no library — a low-end phone just
+   composites two already-painted layers. The alphas stay low and
+   the pools sit at the corners, so headline and grey-1 copy stay
+   readable at the brightest point of the drift. */
+.hero-background {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+.hero-aurora-blob {
+  position: absolute;
+  aspect-ratio: 1;
+  border-radius: 9999px;
+}
+.hero-aurora-blob--one {
+  top: -12rem;
+  right: -10rem;
+  width: min(38rem, 90vw);
+  background: radial-gradient(
+    circle,
+    rgba(0, 122, 255, 0.20),
+    rgba(120, 170, 255, 0.10) 42%,
+    transparent 70%
+  );
+  animation: hero-aurora-drift-one 30s ease-in-out infinite alternate;
+}
+.hero-aurora-blob--two {
+  bottom: -14rem;
+  left: -12rem;
+  width: min(32rem, 85vw);
+  background: radial-gradient(
+    circle,
+    rgba(147, 164, 255, 0.16),
+    rgba(178, 208, 255, 0.10) 45%,
+    transparent 72%
+  );
+  /* Negative delay: starts mid-drift, so the two pools never move
+     in lockstep and there is no obvious loop point. */
+  animation: hero-aurora-drift-two 38s ease-in-out -18s infinite alternate;
+}
+@keyframes hero-aurora-drift-one {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.75;
+  }
+  to {
+    transform: translate3d(-4rem, 3rem, 0) scale(1.08);
+    opacity: 1;
+  }
+}
+@keyframes hero-aurora-drift-two {
+  from {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.7;
+  }
+  to {
+    transform: translate3d(3.5rem, -2.5rem, 0) scale(1.06);
+    opacity: 0.95;
+  }
+}
+/* Dark: the dark blue token, a touch stronger so the light still
+   reads on black — same hues as the dark .landing-aurora. */
+html[data-theme="dark"] .hero-aurora-blob--one {
+  background: radial-gradient(
+    circle,
+    rgba(10, 132, 255, 0.26),
+    rgba(120, 170, 255, 0.14) 42%,
+    transparent 70%
+  );
+}
+html[data-theme="dark"] .hero-aurora-blob--two {
+  background: radial-gradient(
+    circle,
+    rgba(147, 164, 255, 0.20),
+    rgba(120, 170, 255, 0.12) 45%,
+    transparent 72%
+  );
+}
+/* Reduced motion: the pools stay as a still wash of light — the
+   hero keeps its depth, nothing moves. */
+@media (prefers-reduced-motion: reduce) {
+  .hero-aurora-blob {
+    animation: none;
+  }
+}
+
 /* v1.4.1: genuinely translucent now — 0.55 white was still reading as
    solid white over the faint aurora. v1.4.3: 0.38 → 0.30 — the browser
    found the colour behind the panels was still being swallowed by the

@@ -1,14 +1,11 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import Image from "next/image";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { motion, MotionConfig } from "framer-motion";
-import { ShieldCheck, Phone, UserPlus, MessageCircle, Check } from "lucide-react";
+import { ShieldCheck, Phone, UserPlus, Check, ArrowRight } from "lucide-react";
 import { SparkWordmark } from "@/components/brand/SparkWordmark";
 import { SparkSplash } from "@/components/brand/SparkSplash";
-import { LANDING_CHARACTERS } from "@/lib/landing-characters";
 
 const spring = { type: "spring" as const, stiffness: 110, damping: 16 };
 
@@ -39,95 +36,30 @@ const HOW_IT_WORKS = [
   { step: "3", title: "Chat & call", body: "Message, share media, and call — voice or video." },
 ];
 
-const HERO_DETAILS = [
-  { icon: UserPlus, label: "Spark Request first" },
-  { icon: MessageCircle, label: "1-to-1 chats only" },
-  { icon: Phone, label: "Voice & video calls" },
-];
-
-// The four cartoon characters on the landing page — inlined as data URIs
-// from lib/landing-characters.ts (the GitHub snapshot push route only
-// carries UTF-8 text, so binary image files cannot be pushed that way).
-// They are decoration, not users: no names, no claims, no counts.
-
-/**
- * One calm row of the four characters — overlapping circles with a thin
- * white ring, so they read premium, not crowded. Desktop hero only:
- * on mobile the landing is the animation alone, with nothing else.
- */
-function CharacterRow({ className = "" }: { className?: string }) {
-  return (
-    <div className={`flex flex-row items-center gap-3 ${className}`}>
-      <div className="flex items-center">
-        {LANDING_CHARACTERS.map((character, index) => (
-          <span
-            key={character.src}
-            className={`relative h-10 w-10 shrink-0 overflow-hidden rounded-full shadow-[0_2px_10px_rgba(29,29,31,0.14)] ring-2 ring-surface sm:h-11 sm:w-11 ${
-              index > 0 ? "-ml-2.5" : ""
-            }`}
-          >
-            <Image
-              src={character.src}
-              alt={character.alt}
-              width={96}
-              height={96}
-              className="h-full w-full object-cover"
-            />
-          </span>
-        ))}
-      </div>
-      <span className="text-caption font-medium text-gray-1">
-        Made for real conversations
-      </span>
-    </div>
-  );
-}
-
 export default function LandingPage() {
-  const router = useRouter();
-  // Mobile vs desktop decides the flow: on mobile the landing IS the
-  // animation, then login/signup; on desktop it is the full hero page.
-  // null until mounted, so the hero never flashes on a phone (and the
-  // splash never flashes on desktop). Logged-in users never reach this
+  // Intro splash, once per browser session — tap to skip. The hero is
+  // the landing on every screen size, phone included: a visitor must
+  // be able to answer what Sparks is, why it is different, and what to
+  // tap next before being sent to a sign-in form.
+  // null until the session check runs, so the splash never flashes
+  // for a returning visitor. Logged-in users never reach this
   // component at all — the middleware sends them to /chats.
-  const [isMobile, setIsMobile] = useState<boolean | null>(null);
-  // Intro splash, once per browser session on desktop — tap to skip.
-  const [showSplash, setShowSplash] = useState(false);
+  const [showSplash, setShowSplash] = useState<boolean | null>(null);
 
   useEffect(() => {
-    setIsMobile(window.matchMedia("(max-width: 767px)").matches);
-  }, []);
-
-  useEffect(() => {
-    if (isMobile !== false) return;
     try {
-      if (!window.sessionStorage.getItem("sparks-splash-seen")) {
-        setShowSplash(true);
-        window.sessionStorage.setItem("sparks-splash-seen", "1");
-      }
+      const seen = window.sessionStorage.getItem("sparks-splash-seen");
+      setShowSplash(!seen);
+      if (!seen) window.sessionStorage.setItem("sparks-splash-seen", "1");
     } catch {
       setShowSplash(true);
     }
-  }, [isMobile]);
+  }, []);
 
-  if (isMobile === null) {
+  if (showSplash === null) {
     return <div className="min-h-screen bg-background" aria-hidden="true" />;
   }
 
-  // MOBILE FLOW: the landing page is the animation ONLY. When it ends
-  // — or the user taps to skip — go straight to the login page (which
-  // links to signup). The splash shows on every mobile visit, because
-  // on mobile the animation IS the landing. Nothing else on this
-  // screen: no characters, no extra lines, no cards.
-  if (isMobile) {
-    return (
-      <MotionConfig reducedMotion="user">
-        <SparkSplash onDone={() => router.replace("/login")} />
-      </MotionConfig>
-    );
-  }
-
-  // DESKTOP (PC): the full premium hero landing.
   return (
     <MotionConfig reducedMotion="user">
       {showSplash && <SparkSplash onDone={() => setShowSplash(false)} />}
@@ -137,7 +69,7 @@ export default function LandingPage() {
           `sticky top-0` never stuck while the page scrolled (a real
           browser saw the nav vanish after ~0.35 screen of scrolling).
           `clip` still trims the horizontal overflow from the floating
-          cards (-left-24 / -right-10) and the aurora, but it does NOT
+          aurora, but it does NOT
           create a scroll container, so sticky works again. */}
       <div className="app-surface relative min-h-screen flex flex-col overflow-x-clip">
         {/* Rich aurora behind everything — this is what makes the glass
@@ -147,138 +79,131 @@ export default function LandingPage() {
         <div aria-hidden="true" className="landing-aurora" />
 
         <div className="relative z-10 flex min-h-screen flex-col">
-          {/* Sticky glass nav — blurs the aurora scrolling beneath it */}
-          <nav className="frosted-header sticky top-0 z-10 flex items-center justify-between px-6 md:px-12 py-3">
-            <Link href="/" className="pressable" aria-label="Sparks home">
+          {/* Sticky glass nav — wordmark home, one primary action.
+              Arshan's navigation lesson, restrained: the bar stays put
+              and stays quiet; Sparks' 4-tab app nav is untouched. */}
+          <nav className="frosted-header sticky top-0 z-10 flex items-center justify-between gap-3 px-5 py-2 md:px-12">
+            <Link href="/" className="pressable inline-flex min-h-11 shrink-0 items-center" aria-label="Sparks home">
               <SparkWordmark size="small" />
             </Link>
 
-            <div className="flex items-center gap-6">
-              <Link href="#how-it-works" className="pressable text-body text-ink/70 hover:text-ink transition-colors hidden md:flex min-h-11 items-center">
+            <div className="flex items-center gap-2 sm:gap-6">
+              <Link href="#how-it-works" className="pressable hidden min-h-11 items-center text-body text-gray-1 transition-colors duration-200 hover:text-ink md:flex">
                 How it works
               </Link>
-              <Link href="/support" className="pressable text-body text-ink/70 hover:text-ink transition-colors hidden sm:flex min-h-11 items-center">
+              <Link href="/support" className="pressable hidden min-h-11 items-center text-body text-gray-1 transition-colors duration-200 hover:text-ink sm:flex">
                 Support
               </Link>
-              <Link href="/login" className="pressable text-body text-ink font-medium hover:opacity-70 transition-opacity min-h-11 flex items-center px-1">
+              <Link href="/login" className="pressable flex min-h-11 items-center px-2 text-body font-medium text-ink transition-opacity duration-200 hover:opacity-70">
                 Log In
               </Link>
               <Link
                 href="/signup"
-                className="pressable text-body font-medium text-white bg-blue px-4 py-3 rounded-full hover:bg-blue-pressed transition-colors min-h-11 flex items-center"
+                className="pressable flex min-h-11 items-center rounded-full bg-blue px-4 py-2 text-body font-medium text-white transition-colors duration-200 hover:bg-blue-pressed"
               >
                 Sign Up
               </Link>
             </div>
           </nav>
 
-          {/* Hero — big, premium, detailed */}
-          <main className="flex-1 flex items-center px-6 md:px-12 pt-14 pb-20 lg:pt-20 lg:pb-28">
-            <div className="w-full max-w-7xl mx-auto grid lg:grid-cols-[1.05fr_0.95fr] gap-12 lg:gap-16 items-center">
-              {/* Left: wordmark + headline + detail */}
+          {/* Hero — one job: consent-first messaging, understood in
+              five seconds (Krug), with one primary action
+              (Refactoring UI). Drama is last and small: the approved
+              aurora behind glass, the calligraphic wordmark, and a
+              calm entrance. No character row, no feature pills, no
+              floating cards competing with the promise. */}
+          <main className="relative isolate flex flex-1 items-center px-5 pb-24 pt-16 md:px-12 lg:pb-28 lg:pt-24">
+            {/* Background animation: two pools of the approved blue
+                aurora light drifting slowly at the hero's corners
+                (CSS only, transform/opacity, still under reduced
+                motion — see .hero-background in globals.css). The
+                page-wide aurora stays static; only the hero moves,
+                and only just. Decorative, so aria-hidden. */}
+            <div aria-hidden="true" className="hero-background">
+              <span className="hero-aurora-blob hero-aurora-blob--one" />
+              <span className="hero-aurora-blob hero-aurora-blob--two" />
+            </div>
+            <div className="relative mx-auto grid w-full max-w-6xl items-center gap-16 lg:grid-cols-[1.05fr_0.95fr]">
               <motion.div
                 initial={{ opacity: 0, y: 16 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ ...spring, delay: 0.05 }}
-                className="text-center lg:text-left"
+                className="min-w-0 text-center lg:text-left"
               >
-                <SparkWordmark size="display" animate />
-                <h1 className="font-semibold tracking-tight text-ink mt-6 text-[44px] leading-[1.05] md:text-[60px] lg:text-[68px]">
-                  Messaging.
-                  <br />
-                  Designed for humans.
+                <SparkWordmark size="large" animate />
+                <p className="mt-8 text-footnote font-semibold uppercase tracking-wide text-gray-1">
+                  Private 1-to-1 messaging
+                </p>
+                <h1 className="text-display mt-3 break-words text-balance text-ink">
+                  Every conversation starts with your yes.
                 </h1>
-                <p className="mt-6 text-body text-gray-1 max-w-lg mx-auto lg:mx-0">
-                  Private, real-time conversations with an elegant
-                  Apple-inspired experience. Nobody can message you until you
-                  accept their Spark — every chat starts with your yes.
+                <p className="mx-auto mt-6 max-w-lg text-body text-gray-1 lg:mx-0">
+                  Nobody can message you until you accept their Spark
+                  Request. Then chat, share media, and call — voice or
+                  video.
                 </p>
 
-                <div className="mt-9 flex flex-col sm:flex-row gap-3 justify-center lg:justify-start">
+                <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center lg:justify-start">
                   <Link
                     href="/signup"
-                    className="pressable text-body font-medium text-white bg-blue px-7 py-4 rounded-full hover:bg-blue-pressed transition-colors text-center"
-                    style={{ boxShadow: "0 8px 24px rgba(0,122,255,0.35)" }}
+                    className="pressable group inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-blue px-7 py-3 text-body font-medium text-white shadow-md transition-colors duration-200 hover:bg-blue-pressed"
                   >
-                    Create Account
+                    Create free account
+                    <ArrowRight
+                      size={18}
+                      strokeWidth={2}
+                      aria-hidden="true"
+                      className="transition-transform duration-200 group-hover:translate-x-0.5"
+                    />
                   </Link>
                   <Link
                     href="/login"
-                    className="pressable glass text-body font-medium text-ink px-7 py-4 rounded-full text-center"
+                    className="pressable glass inline-flex min-h-11 items-center justify-center rounded-full px-7 py-3 text-body font-medium text-ink"
                   >
                     Log In
                   </Link>
                 </div>
 
-                {/* Detail strip — real features only */}
-                <div className="mt-9 flex flex-wrap gap-x-6 gap-y-3 justify-center lg:justify-start">
-                  {HERO_DETAILS.map((detail) => (
-                    <span key={detail.label} className="inline-flex items-center gap-2 text-caption font-medium text-gray-1">
-                      <span className="glass w-7 h-7 rounded-full flex items-center justify-center">
-                        <detail.icon size={14} color="var(--color-blue)" strokeWidth={2} />
-                      </span>
-                      {detail.label}
-                    </span>
-                  ))}
-                </div>
-
-                {/* People — the four cartoon characters, calm and few */}
-                <CharacterRow className="mt-9 justify-center lg:justify-start" />
+                <p className="mt-6 inline-flex items-center gap-2 text-footnote font-medium text-gray-1">
+                  <ShieldCheck size={16} color="var(--color-blue)" strokeWidth={2} aria-hidden="true" />
+                  No strangers in your inbox
+                </p>
               </motion.div>
 
-              {/* Right: bigger glass phone mockup + floating cards */}
+              {/* Honest product preview: the real empty state, not
+                  invented people, messages, or a fake call timer.
+                  The whole frame is decorative for assistive tech;
+                  the copy beside it carries the meaning. */}
               <motion.div
-                initial={{ opacity: 0, scale: 0.94, y: 16 }}
-                animate={{ opacity: 1, scale: 1, y: 0 }}
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
                 transition={{ ...spring, delay: 0.15 }}
-                className="flex justify-center"
+                className="flex min-w-0 justify-center"
+                aria-hidden="true"
               >
-                <div className="relative">
-                  {/* Floating card: a Spark was accepted — real flow, no invented person */}
-                  <div className="hidden lg:flex glass rounded-[20px] px-4 py-3 items-center gap-3 absolute -left-24 top-24 z-10">
-                    <span className="glass w-10 h-10 rounded-2xl flex items-center justify-center">
-                      <UserPlus size={20} color="var(--color-blue)" strokeWidth={1.8} />
-                    </span>
-                    <span>
-                      <span className="block text-body font-semibold text-ink">Spark accepted</span>
-                      <span className="block text-caption text-gray-1">You can now message each other</span>
-                    </span>
-                  </div>
-                  {/* Floating pill: a real voice call */}
-                  <div className="hidden lg:flex glass rounded-full px-4 py-2.5 items-center gap-2 absolute -right-10 bottom-28 z-10">
-                    <Phone size={16} color="var(--color-blue)" strokeWidth={2} />
-                    <span className="text-caption font-medium text-ink">Voice call · 04:32</span>
-                  </div>
-
-                  <div className="relative w-[280px] h-[580px] lg:w-[330px] lg:h-[680px] rounded-[46px] p-3 glass-strong" style={{ background: "rgba(29,29,31,0.92)" }}>
-                    <div className="w-full h-full bg-surface rounded-[34px] overflow-hidden relative">
-                      {/* Notch */}
-                      <div className="absolute top-0 left-1/2 -translate-x-1/2 w-28 h-6 bg-ink rounded-b-2xl z-10" />
-
-                      {/* Honest preview: the real empty state of the app, not
-                          invented people or messages. Labelled as a preview. */}
-                      <div className="pt-10 px-4">
-                        <div className="flex justify-center mb-4">
-                          <SparkWordmark size="small" />
-                        </div>
-                        <div className="glass-input flex items-center gap-2 rounded-full px-4 py-2">
-                          <span className="text-caption text-gray-1">Search chats or users</span>
-                        </div>
-                        <div className="flex flex-col items-center justify-center pt-12 px-4 text-center">
-                          <div className="glass-card rounded-[24px] px-5 py-6 flex flex-col items-center w-full">
-                            <SparkWordmark size="medium" />
-                            <p className="text-body font-semibold text-ink mt-3">No chats yet</p>
-                            <p className="text-caption text-gray-1 mt-1">
-                              Search for people and send a Spark Request to connect
-                            </p>
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="absolute bottom-6 left-4 right-4 text-center">
-                        <span className="text-caption font-medium text-gray-1">Preview of the real app</span>
-                      </div>
+                <div
+                  className="glass-strong relative aspect-[9/19] w-[min(300px,100%)] rounded-[46px] p-3 lg:w-[330px]"
+                  style={{ background: "rgba(29,29,31,0.92)" }}
+                >
+                  <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[34px] bg-surface px-5 pb-6 pt-12">
+                    <div className="absolute left-1/2 top-0 h-6 w-28 -translate-x-1/2 rounded-b-2xl bg-ink" />
+                    <div className="flex justify-center">
+                      <SparkWordmark size="small" />
                     </div>
+
+                    <div className="glass-card mt-16 flex flex-col items-center rounded-[28px] px-6 py-8 text-center">
+                      <span className="glass flex h-11 w-11 items-center justify-center rounded-2xl">
+                        <UserPlus size={20} color="var(--color-blue)" strokeWidth={1.8} />
+                      </span>
+                      <p className="mt-4 text-body font-semibold text-ink">No chats yet</p>
+                      <p className="mt-2 text-footnote text-gray-1">
+                        Search for people and send a Spark Request to connect.
+                      </p>
+                    </div>
+
+                    <p className="mt-auto pt-8 text-center text-footnote font-medium text-gray-1">
+                      Preview of the real app
+                    </p>
                   </div>
                 </div>
               </motion.div>
