@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { motion, MotionConfig } from "framer-motion";
-import { ShieldCheck, Phone, UserPlus, Check, ArrowRight } from "lucide-react";
+import { ShieldCheck, Phone, UserPlus, Check, ArrowRight, MessageCircle, Activity, User, X } from "lucide-react";
 import { SparkWordmark } from "@/components/brand/SparkWordmark";
 import { SparkSplash } from "@/components/brand/SparkSplash";
 
@@ -106,104 +106,152 @@ export default function LandingPage() {
             </div>
           </nav>
 
-          {/* Hero — one job: consent-first messaging, understood in
-              five seconds (Krug), with one primary action
-              (Refactoring UI). Drama is last and small: the approved
-              aurora behind glass, the calligraphic wordmark, and a
-              calm entrance. No character row, no feature pills, no
-              floating cards competing with the promise. */}
-          <main className="relative isolate flex flex-1 items-center px-5 pb-24 pt-16 md:px-12 lg:pb-28 lg:pt-24">
-            {/* Background animation: two pools of the approved blue
-                aurora light drifting slowly at the hero's corners
+          {/* Hero — STRONGER rebuild after Sabeer saw the live quiet
+              version and said it was not the UI he expected. Reference
+              first: Apple's centered product band (oversized tight
+              headline, one subhead, blue pill pair, product as the
+              hero object below the copy), the pattern Supahero's
+              gallery repeats. Rebuilt in Sparks' own system only:
+              calligraphic wordmark, blue #007AFF, system font, blue
+              aurora, honest preview, no invented people/messages. */}
+          <main className="relative isolate overflow-hidden px-5 pb-20 pt-14 md:px-12 lg:pb-28 lg:pt-20">
+            {/* Stronger background animation: three pools of the
+                approved blue aurora light, clearly moving on a phone
                 (CSS only, transform/opacity, still under reduced
-                motion — see .hero-background in globals.css). The
-                page-wide aurora stays static; only the hero moves,
-                and only just. Decorative, so aria-hidden. */}
+                motion — see .hero-background in globals.css).
+                Decorative, so aria-hidden. */}
             <div aria-hidden="true" className="hero-background">
               <span className="hero-aurora-blob hero-aurora-blob--one" />
               <span className="hero-aurora-blob hero-aurora-blob--two" />
+              <span className="hero-aurora-blob hero-aurora-blob--three" />
             </div>
-            <div className="relative mx-auto grid w-full max-w-6xl items-center gap-16 lg:grid-cols-[1.05fr_0.95fr]">
+
+            <div className="relative mx-auto flex w-full max-w-4xl flex-col items-center text-center">
               <motion.div
-                initial={{ opacity: 0, y: 16 }}
+                initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ ...spring, delay: 0.05 }}
-                className="min-w-0 text-center lg:text-left"
+                className="flex min-w-0 flex-col items-center"
               >
-                <SparkWordmark size="large" animate />
-                <p className="mt-8 text-footnote font-semibold uppercase tracking-wide text-gray-1">
+                <SparkWordmark size="hero" animate />
+                <p className="glass mt-7 inline-flex min-h-11 items-center gap-2 rounded-full px-5 text-footnote font-semibold uppercase tracking-wide text-ink">
+                  <span aria-hidden="true" className="h-2 w-2 rounded-full bg-blue" />
                   Private 1-to-1 messaging
                 </p>
-                <h1 className="text-display mt-3 break-words text-balance text-ink">
-                  Every conversation starts with your yes.
+                <h1 className="text-display mt-6 break-words text-balance text-ink">
+                  Every conversation starts with{" "}
+                  <span className="text-blue">your yes.</span>
                 </h1>
-                <p className="mx-auto mt-6 max-w-lg text-body text-gray-1 lg:mx-0">
+                <p className="hero-subhead mx-auto mt-6 max-w-2xl text-gray-1">
                   Nobody can message you until you accept their Spark
                   Request. Then chat, share media, and call — voice or
                   video.
                 </p>
 
-                <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:justify-center lg:justify-start">
+                <div className="mt-9 flex w-full max-w-md flex-col gap-3 sm:w-auto sm:max-w-none sm:flex-row sm:justify-center">
                   <Link
                     href="/signup"
-                    className="pressable group inline-flex min-h-11 items-center justify-center gap-2 rounded-full bg-blue px-7 py-3 text-body font-medium text-white shadow-md transition-colors duration-200 hover:bg-blue-pressed"
+                    className="pressable group inline-flex min-h-[52px] items-center justify-center gap-2 rounded-full bg-blue px-8 py-3.5 text-callout font-semibold text-white transition-colors duration-200 hover:bg-blue-pressed"
+                    style={{ boxShadow: "0 12px 32px rgba(0,122,255,0.38)" }}
                   >
                     Create free account
                     <ArrowRight
                       size={18}
-                      strokeWidth={2}
+                      strokeWidth={2.2}
                       aria-hidden="true"
                       className="transition-transform duration-200 group-hover:translate-x-0.5"
                     />
                   </Link>
                   <Link
                     href="/login"
-                    className="pressable glass inline-flex min-h-11 items-center justify-center rounded-full px-7 py-3 text-body font-medium text-ink"
+                    className="pressable glass inline-flex min-h-[52px] items-center justify-center rounded-full px-8 py-3.5 text-callout font-semibold text-ink"
                   >
                     Log In
                   </Link>
                 </div>
 
-                <p className="mt-6 inline-flex items-center gap-2 text-footnote font-medium text-gray-1">
-                  <ShieldCheck size={16} color="var(--color-blue)" strokeWidth={2} aria-hidden="true" />
+                <p className="mt-6 inline-flex items-center gap-2 text-footnote font-semibold text-ink">
+                  <ShieldCheck size={16} color="var(--color-blue)" strokeWidth={2.2} aria-hidden="true" />
                   No strangers in your inbox
                 </p>
               </motion.div>
 
-              {/* Honest product preview: the real empty state, not
-                  invented people, messages, or a fake call timer.
-                  The whole frame is decorative for assistive tech;
-                  the copy beside it carries the meaning. */}
+              {/* Honest product preview as the hero object: the real
+                  Spark Request handshake and empty state, no invented
+                  people, messages, or call state. Decorative for
+                  assistive tech; the copy above carries the meaning. */}
               <motion.div
-                initial={{ opacity: 0, y: 16 }}
+                initial={{ opacity: 0, y: 36 }}
                 animate={{ opacity: 1, y: 0 }}
-                transition={{ ...spring, delay: 0.15 }}
-                className="flex min-w-0 justify-center"
+                transition={{ ...spring, delay: 0.18 }}
+                className="relative mt-14 flex w-full min-w-0 justify-center lg:mt-16"
                 aria-hidden="true"
               >
-                <div
-                  className="glass-strong relative aspect-[9/19] w-[min(300px,100%)] rounded-[46px] p-3 lg:w-[330px]"
-                  style={{ background: "rgba(29,29,31,0.92)" }}
-                >
-                  <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[34px] bg-surface px-5 pb-6 pt-12">
-                    <div className="absolute left-1/2 top-0 h-6 w-28 -translate-x-1/2 rounded-b-2xl bg-ink" />
-                    <div className="flex justify-center">
-                      <SparkWordmark size="small" />
-                    </div>
+                <div aria-hidden="true" className="hero-phone-glow" />
+                <div className="hero-phone-float relative">
+                  <div
+                    className="glass-strong relative aspect-[9/19] w-[min(340px,88vw)] rounded-[52px] p-3"
+                    style={{
+                      background: "rgba(29,29,31,0.94)",
+                      boxShadow: "0 32px 80px rgba(0,122,255,0.30), 0 18px 44px rgba(29,29,31,0.22)",
+                    }}
+                  >
+                    <div className="relative flex h-full w-full flex-col overflow-hidden rounded-[40px] bg-surface px-5 pb-5 pt-12">
+                      <div className="absolute left-1/2 top-0 h-6 w-28 -translate-x-1/2 rounded-b-2xl bg-ink" />
+                      <div className="flex justify-center">
+                        <SparkWordmark size="medium" />
+                      </div>
 
-                    <div className="glass-card mt-16 flex flex-col items-center rounded-[28px] px-6 py-8 text-center">
-                      <span className="glass flex h-11 w-11 items-center justify-center rounded-2xl">
-                        <UserPlus size={20} color="var(--color-blue)" strokeWidth={1.8} />
-                      </span>
-                      <p className="mt-4 text-body font-semibold text-ink">No chats yet</p>
-                      <p className="mt-2 text-footnote text-gray-1">
-                        Search for people and send a Spark Request to connect.
+                      {/* The signature handshake, shown as real UI */}
+                      <div className="glass-card mt-8 rounded-[28px] px-5 py-5 text-center">
+                        <span className="glass mx-auto flex h-12 w-12 items-center justify-center rounded-2xl">
+                          <UserPlus size={22} color="var(--color-blue)" strokeWidth={1.9} />
+                        </span>
+                        <p className="mt-3 text-body font-semibold text-ink">Spark Request</p>
+                        <p className="mt-1 text-footnote text-gray-1">
+                          Nothing starts until you say yes.
+                        </p>
+                        <div className="mt-4 flex gap-2">
+                          <span className="flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-blue text-subhead font-semibold text-white">
+                            <Check size={16} strokeWidth={2.5} /> Accept
+                          </span>
+                          <span className="glass flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full text-subhead font-semibold text-ink">
+                            <X size={16} strokeWidth={2.5} /> Decline
+                          </span>
+                        </div>
+                      </div>
+
+                      <div className="mt-4 rounded-[28px] bg-gray-2 px-5 py-5 text-center">
+                        <p className="text-body font-semibold text-ink">No chats yet</p>
+                        <p className="mt-1 text-footnote text-gray-1">
+                          Search for people and send a Spark Request to connect.
+                        </p>
+                      </div>
+
+                      <p className="mt-auto pt-6 text-center text-footnote font-medium text-gray-1">
+                        Preview of the real app
                       </p>
-                    </div>
 
-                    <p className="mt-auto pt-8 text-center text-footnote font-medium text-gray-1">
-                      Preview of the real app
-                    </p>
+                      {/* Real 4-tab bar, as in the app */}
+                      <div className="glass mt-3 flex items-center justify-around rounded-full px-2 py-2">
+                        <span className="flex flex-col items-center gap-0.5 text-blue">
+                          <MessageCircle size={20} strokeWidth={2} />
+                          <span className="text-[11px] font-semibold">Chats</span>
+                        </span>
+                        <span className="flex flex-col items-center gap-0.5 text-gray-1">
+                          <Phone size={20} strokeWidth={2} />
+                          <span className="text-[11px] font-medium">Calls</span>
+                        </span>
+                        <span className="flex flex-col items-center gap-0.5 text-gray-1">
+                          <Activity size={20} strokeWidth={2} />
+                          <span className="text-[11px] font-medium">Activity</span>
+                        </span>
+                        <span className="flex flex-col items-center gap-0.5 text-gray-1">
+                          <User size={20} strokeWidth={2} />
+                          <span className="text-[11px] font-medium">Profile</span>
+                        </span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </motion.div>
